@@ -144,6 +144,11 @@ def init_db() -> None:
                 last_used_at TEXT NOT NULL,
                 expires_at TEXT NOT NULL
             );
+            CREATE TABLE IF NOT EXISTS settings (
+                key TEXT PRIMARY KEY,
+                value TEXT NOT NULL,
+                updated_at TEXT NOT NULL
+            );
             """
         )
         columns = {row[1] for row in con.execute("PRAGMA table_info(sessions)")}
@@ -154,6 +159,27 @@ def init_db() -> None:
             con.execute("ALTER TABLE users ADD COLUMN auth_scheme TEXT NOT NULL DEFAULT 'legacy'")
         con.execute("PRAGMA journal_mode=WAL")
     (DATA_DIR / "users").mkdir(parents=True, exist_ok=True)
+
+
+def is_register_allowed(con: sqlite3.Connection) -> bool:
+    try:
+        row = con.execute("SELECT value FROM settings WHERE key = 'allow_register'").fetchone()
+        if row is not None and row["value"] is not None:
+            return str(row["value"]).strip().lower() not in ("0", "false", "no", "off")
+    except sqlite3.OperationalError:
+        pass
+    return ALLOW_REGISTER
+
+
+def set_register_allowed(con: sqlite3.Connection, allowed: bool) -> bool:
+    val = "1" if allowed else "0"
+    con.execute(
+        "INSERT INTO settings(key, value, updated_at) VALUES('allow_register', ?, ?) "
+        "ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at",
+        (val, iso(utcnow())),
+    )
+    con.commit()
+    return bool(allowed)
 
 
 # --------------------------------------------------------------------------- passwords
@@ -679,7 +705,7 @@ class Handler(BaseHTTPRequestHandler):
                     "stats": {
                         "entries": count_entries(user_dir(user["username"])),
                         "sessionDays": SESSION_DAYS,
-                        "allowRegister": ALLOW_REGISTER,
+                        "allowRegister": is_register_allowed(con),
                         "hasRecovery": has_recovery,
                         "hasVault": vault_row is not None,
                         "vaultVersion": int(vault_row["version"]) if vault_row is not None else 0,
@@ -1044,18 +1070,64 @@ class Handler(BaseHTTPRequestHandler):
         if route == "admin/users":
             if method == "GET":
                 self._require_admin(con)
-                rows = con.execute("SELECT * FROM users ORDER BY id").fetchall()
+                rows = con.execute(
+                    "SELECT u.*, (SELECT enabled FROM totp t WHERE t.user_id = u.id) AS totp_enabled "
+                    "FROM users u ORDER BY u.id"
+                ).fetchall()
+                now = utcnow()
+                cutoff7 = now - timedelta(days=7)
+                cutoff30 = now - timedelta(days=30)
+                disabled_cnt = 0
+                active7 = 0
+                active30 = 0
+                total_entries = 0
                 users = []
                 for row in rows:
                     item = user_public(row)
-                    item["disabled"] = bool(row["disabled"])
-                    item["entries"] = count_entries(user_dir(row["username"]))
+                    disabled = bool(row["disabled"])
+                    ent = count_entries(user_dir(row["username"]))
+                    item["disabled"] = disabled
+                    item["entries"] = ent
+                    item["totpEnabled"] = bool(row["totp_enabled"])
+                    if disabled:
+                        disabled_cnt += 1
+                    total_entries += ent
+                    seen_iso = row["last_login_at"] or row["created_at"]
+                    if not disabled and seen_iso:
+                        try:
+                            seen_dt = datetime.fromisoformat(seen_iso)
+                            if seen_dt >= cutoff7:
+                                active7 += 1
+                            if seen_dt >= cutoff30:
+                                active30 += 1
+                        except ValueError:
+                            pass
                     users.append(item)
-                return self._json(200, {"users": users})
+                return self._json(
+                    200,
+                    {
+                        "summary": {
+                            "totalUsers": len(users),
+                            "activeUsers": len(users) - disabled_cnt,
+                            "disabledUsers": disabled_cnt,
+                            "active7d": active7,
+                            "active30d": active30,
+                            "totalEntries": total_entries,
+                            "allowRegister": is_register_allowed(con),
+                        },
+                        "users": users,
+                    },
+                )
             if method == "POST":
                 admin = self._require_admin(con)
                 data = self._read_json()
                 action = str(data.get("action", ""))
+                if action == "set-register":
+                    val = data.get("allowRegister")
+                    if not isinstance(val, bool):
+                        raise ApiError(400, "allowRegister 必须是布尔值")
+                    next_val = set_register_allowed(con, val)
+                    return self._json(200, {"ok": True, "allowRegister": next_val})
                 username = str(data.get("username", "")).strip()
                 target = con.execute("SELECT * FROM users WHERE username = ?", (username,)).fetchone()
                 if target is None:
@@ -1093,7 +1165,7 @@ class Handler(BaseHTTPRequestHandler):
 
     # -- auth handlers ------------------------------------------------------
     def _register(self, con: sqlite3.Connection):
-        if not ALLOW_REGISTER:
+        if not is_register_allowed(con):
             raise ApiError(403, "注册已关闭，请联系管理员")
         data = self._read_json()
         username = str(data.get("username", "")).strip()

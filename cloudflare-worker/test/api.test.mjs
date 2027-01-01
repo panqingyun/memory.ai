@@ -314,6 +314,43 @@ async function main() {
   const adminUsers = await req(env, "/memory/api/admin/users", { token });
   assert.equal(adminUsers.status, 200);
   assert.equal(adminUsers.json.users.length, 1);
+  assert.equal(adminUsers.json.summary.totalUsers, 1);
+  assert.equal(adminUsers.json.summary.activeUsers, 1);
+  assert.equal(adminUsers.json.summary.active7d, 1);
+  assert.equal(adminUsers.json.summary.totalEntries, 2);
+  assert.equal(adminUsers.json.summary.allowRegister, true);
+
+  // Admin toggle registration off -> register blocked (403) -> toggle on -> register works (201)
+  const regOff = await req(env, "/memory/api/admin/users", {
+    method: "POST",
+    token,
+    body: { action: "set-register", allowRegister: false },
+  });
+  assert.equal(regOff.status, 200);
+  assert.equal(regOff.json.allowRegister, false);
+
+  const blockedReg = await req(env, "/memory/api/register", {
+    method: "POST",
+    body: { username: "bob", password: "zk1$" + b64(32), authScheme: "zk1" },
+  });
+  assert.equal(blockedReg.status, 403);
+
+  const regOn = await req(env, "/memory/api/admin/users", {
+    method: "POST",
+    token,
+    body: { action: "set-register", allowRegister: true },
+  });
+  assert.equal(regOn.status, 200);
+  assert.equal(regOn.json.allowRegister, true);
+
+  const bobReg = await req(env, "/memory/api/register", {
+    method: "POST",
+    body: { username: "bob", password: "zk1$" + b64(32), authScheme: "zk1" },
+  });
+  assert.equal(bobReg.status, 201);
+  const adminUsersAfter = await req(env, "/memory/api/admin/users", { token });
+  assert.equal(adminUsersAfter.json.summary.totalUsers, 2);
+  assert.equal(adminUsersAfter.json.summary.active7d, 2);
 
   // 9. Password change invalidates old tokens
   const newZk = "zk1$" + b64(32);

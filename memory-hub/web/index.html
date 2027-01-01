@@ -139,6 +139,18 @@
   table { width: 100%; border-collapse: collapse; font-size: 13px; }
   th, td { text-align: left; padding: 8px 6px; border-bottom: 1px solid var(--line); vertical-align: middle; }
   th { color: var(--muted); font-weight: 500; }
+  .admin-stats {
+    display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin-top: 12px;
+  }
+  @media (max-width: 680px) { .admin-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  .stat-card {
+    padding: 12px 14px; border-radius: 9px; background: #faf9f6; border: 1px solid var(--line);
+  }
+  .stat-label { font-size: 12px; color: var(--muted); }
+  .stat-val { font-size: 22px; font-weight: 600; color: var(--ink); margin-top: 4px; line-height: 1.2; }
+  .stat-val.ok { color: var(--ok); }
+  .stat-val.off { color: var(--danger); }
+  .stat-sub { font-size: 11.5px; color: var(--muted); margin-top: 4px; }
   .center { display: flex; justify-content: center; }
   a.btn-link {
     display: inline-block; text-decoration: none; font-size: 13px; padding: 6px 12px;
@@ -905,11 +917,15 @@ cd .\ai-memory\ai-memory
     <!-- 管理（仅管理员） -->
     <div class="card hidden" id="panel-admin">
       <div class="row" style="justify-content:space-between;">
-        <h2 style="margin:0;">用户管理</h2>
-        <button type="button" class="ghost small" id="btn-admin-refresh">刷新</button>
+        <h2 style="margin:0;">用户与站点管理</h2>
+        <div class="row">
+          <button type="button" class="ghost small hidden" id="btn-toggle-register">关闭公开注册</button>
+          <button type="button" class="ghost small" id="btn-admin-refresh">刷新</button>
+        </div>
       </div>
+      <div id="admin-stats" class="admin-stats"></div>
       <div id="admin-msg" class="msg hidden"></div>
-      <div id="admin-table" style="margin-top:10px; overflow-x:auto;"></div>
+      <div id="admin-table" style="margin-top:12px; overflow-x:auto;"></div>
     </div>
 
     <footer>
@@ -2609,15 +2625,74 @@ cd .\ai-memory\ai-memory
   });
 
   // ---------------------------------------------------------------- admin
+  var adminAllowRegister = true;
+
+  function fmtShortTime(iso) {
+    if (!iso) return '—';
+    try {
+      var d = new Date(iso);
+      if (isNaN(d.getTime())) return String(iso).slice(0, 16).replace('T', ' ');
+      var pad = function (n) { return n < 10 ? '0' + n : '' + n; };
+      return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate())
+        + ' ' + pad(d.getHours()) + ':' + pad(d.getMinutes());
+    } catch (e) {
+      return String(iso).slice(0, 16).replace('T', ' ');
+    }
+  }
+
+  function renderAdminSummary(summary, users) {
+    var s = summary || {};
+    var totalUsers = s.totalUsers != null ? s.totalUsers : users.length;
+    var disabledUsers = s.disabledUsers != null ? s.disabledUsers : users.filter(function (u) { return u.disabled; }).length;
+    var activeUsers = s.activeUsers != null ? s.activeUsers : (totalUsers - disabledUsers);
+    var active7d = s.active7d != null ? s.active7d : '—';
+    var active30d = s.active30d != null ? s.active30d : '—';
+    var totalEntries = s.totalEntries != null ? s.totalEntries : users.reduce(function (acc, u) { return acc + (u.entries || 0); }, 0);
+    adminAllowRegister = s.allowRegister !== undefined ? Boolean(s.allowRegister) : true;
+
+    $('admin-stats').innerHTML = ''
+      + '<div class="stat-card">'
+      +   '<div class="stat-label">总用户数</div>'
+      +   '<div class="stat-val">' + esc(String(totalUsers)) + '</div>'
+      +   '<div class="stat-sub">正常 ' + esc(String(activeUsers)) + ' · 停用 ' + esc(String(disabledUsers)) + '</div>'
+      + '</div>'
+      + '<div class="stat-card">'
+      +   '<div class="stat-label">近 7 日活跃</div>'
+      +   '<div class="stat-val">' + esc(String(active7d)) + '</div>'
+      +   '<div class="stat-sub">近 30 日活跃 ' + esc(String(active30d)) + '</div>'
+      + '</div>'
+      + '<div class="stat-card">'
+      +   '<div class="stat-label">全站记忆总数</div>'
+      +   '<div class="stat-val">' + esc(String(totalEntries)) + '</div>'
+      +   '<div class="stat-sub">端到端密文存储</div>'
+      + '</div>'
+      + '<div class="stat-card">'
+      +   '<div class="stat-label">新用户注册</div>'
+      +   '<div class="stat-val ' + (adminAllowRegister ? 'ok' : 'off') + '">' + (adminAllowRegister ? '开放中' : '已关闭') + '</div>'
+      +   '<div class="stat-sub">即时生效，无需重新部署</div>'
+      + '</div>';
+
+    var toggleBtn = $('btn-toggle-register');
+    toggleBtn.textContent = adminAllowRegister ? '关闭公开注册' : '开启公开注册';
+    toggleBtn.className = (adminAllowRegister ? 'danger' : 'ghost') + ' small';
+    show(toggleBtn, true);
+  }
+
   function loadUsers() {
     if (!me || !me.isAdmin) return;
     clearMsg($('admin-msg'));
     api('admin/users').then(function (data) {
-      var rows = data.users.map(function (u) {
+      var users = data.users || [];
+      renderAdminSummary(data.summary, users);
+      var rows = users.map(function (u) {
         return '<tr>'
-          + '<td>' + esc(u.username) + (u.isAdmin ? ' <span class="kind">管理员</span>' : '') + '</td>'
+          + '<td>' + esc(u.username)
+          + (u.isAdmin ? ' <span class="kind">管理员</span>' : '')
+          + (u.totpEnabled ? ' <span class="kind snap">2FA</span>' : '')
+          + '</td>'
           + '<td>' + (u.disabled ? '已停用' : '正常') + '</td>'
           + '<td>' + (u.entries == null ? '—' : u.entries) + '</td>'
+          + '<td class="hide-sm">' + esc(fmtShortTime(u.lastLoginAt)) + '</td>'
           + '<td class="hide-sm">' + esc((u.createdAt || '').slice(0, 10)) + '</td>'
           + '<td>' + (u.username === me.username ? '' :
               '<button type="button" class="small ghost" data-act="' + (u.disabled ? 'enable' : 'disable') + '" data-user="' + esc(u.username) + '">'
@@ -2626,7 +2701,7 @@ cd .\ai-memory\ai-memory
               + '<button type="button" class="small ghost" data-act="reset-totp" data-user="' + esc(u.username) + '">重置 2FA</button>') + '</td>'
           + '</tr>';
       }).join('');
-      $('admin-table').innerHTML = '<table><thead><tr><th>用户</th><th>状态</th><th>记忆数</th><th class="hide-sm">注册</th><th></th></tr></thead><tbody>'
+      $('admin-table').innerHTML = '<table><thead><tr><th>用户</th><th>状态</th><th>记忆数</th><th class="hide-sm">最近登录</th><th class="hide-sm">注册日期</th><th></th></tr></thead><tbody>'
         + rows + '</tbody></table>';
     }).catch(function (err) {
       if (err.status === 401) return resetAuth();
@@ -2635,6 +2710,22 @@ cd .\ai-memory\ai-memory
   }
 
   $('btn-admin-refresh').addEventListener('click', loadUsers);
+
+  $('btn-toggle-register').addEventListener('click', function () {
+    var next = !adminAllowRegister;
+    var promptText = next
+      ? '确定重新开启公开注册吗？开启后任何人都可以注册新账号。'
+      : '确定关闭公开注册吗？关闭后新用户将无法注册，已有账号不受影响。';
+    if (!window.confirm(promptText)) return;
+    api('admin/users', { method: 'POST', body: { action: 'set-register', allowRegister: next } })
+      .then(function () {
+        setMsg($('admin-msg'), 'ok', next ? '已开启新用户公开注册' : '已关闭新用户公开注册');
+        loadUsers();
+      })
+      .catch(function (err) {
+        setMsg($('admin-msg'), 'err', err.message);
+      });
+  });
 
   $('admin-table').addEventListener('click', function (ev) {
     var button = ev.target.closest('button[data-act]');

@@ -50,9 +50,35 @@ function jsonResponse(status, payload) {
   });
 }
 
-function allowRegister(env) {
+function allowRegisterEnv(env) {
   const v = String(env.ALLOW_REGISTER ?? "1").trim().toLowerCase();
   return !["0", "false", "no", "off"].includes(v);
+}
+
+async function isRegisterAllowed(db, env) {
+  try {
+    const row = await db.prepare("SELECT value FROM settings WHERE key = 'allow_register'").first();
+    if (row && row.value !== undefined && row.value !== null) {
+      const v = String(row.value).trim().toLowerCase();
+      return !["0", "false", "no", "off"].includes(v);
+    }
+  } catch {
+    // Graceful fallback if settings table has not been migrated yet
+  }
+  return allowRegisterEnv(env);
+}
+
+async function setRegisterAllowed(db, allowed) {
+  const val = allowed ? "1" : "0";
+  const now = isoNow();
+  await db
+    .prepare(
+      "INSERT INTO settings(key, value, updated_at) VALUES('allow_register', ?, ?) " +
+      "ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at"
+    )
+    .bind(val, now)
+    .run();
+  return Boolean(allowed);
 }
 
 function userPublic(row) {
@@ -337,7 +363,7 @@ export async function handleApi(request, env, route) {
 
     if (route === "register") {
       if (method !== "POST") throw new ApiError(405, "method not allowed");
-      if (!allowRegister(env)) throw new ApiError(403, "注册已关闭，请联系管理员");
+      if (!(await isRegisterAllowed(db, env))) throw new ApiError(403, "注册已关闭，请联系管理员");
       const data = await readJson(request);
       const username = String(data.username || "").trim();
       const password = data.password ?? "";
@@ -516,7 +542,7 @@ export async function handleApi(request, env, route) {
         stats: {
           entries: Number(entryCount?.cnt || 0),
           sessionDays: SESSION_DAYS,
-          allowRegister: allowRegister(env),
+          allowRegister: await isRegisterAllowed(db, env),
           hasRecovery: Boolean(recRow),
           hasVault: Boolean(vaultRow),
           vaultVersion: vaultRow ? Number(vaultRow.version) : 0,
@@ -876,23 +902,66 @@ export async function handleApi(request, env, route) {
     if (route === "admin/users") {
       if (method === "GET") {
         await requireAdmin(db, request);
-        const { results } = await db
-          .prepare(
-            "SELECT u.*, (SELECT COUNT(*) FROM entries e WHERE e.user_id = u.id) AS entry_count FROM users u ORDER BY u.id"
-          )
-          .all();
-        return jsonResponse(200, {
-          users: results.map((r) => ({
+        const [usersRes, allowReg] = await Promise.all([
+          db
+            .prepare(
+              "SELECT u.*, " +
+              "(SELECT COUNT(*) FROM entries e WHERE e.user_id = u.id) AS entry_count, " +
+              "(SELECT enabled FROM totp t WHERE t.user_id = u.id) AS totp_enabled " +
+              "FROM users u ORDER BY u.id"
+            )
+            .all(),
+          isRegisterAllowed(db, env),
+        ]);
+        const nowMs = Date.now();
+        const cutoff7d = nowMs - 7 * 86400 * 1000;
+        const cutoff30d = nowMs - 30 * 86400 * 1000;
+        let disabledUsers = 0;
+        let active7d = 0;
+        let active30d = 0;
+        let totalEntries = 0;
+        const users = usersRes.results.map((r) => {
+          const disabled = Boolean(r.disabled);
+          const entries = Number(r.entry_count || 0);
+          if (disabled) disabledUsers += 1;
+          totalEntries += entries;
+          const seenIso = r.last_login_at || r.created_at;
+          const seenMs = seenIso ? Date.parse(seenIso) : NaN;
+          if (!disabled && Number.isFinite(seenMs)) {
+            if (seenMs >= cutoff7d) active7d += 1;
+            if (seenMs >= cutoff30d) active30d += 1;
+          }
+          return {
             ...userPublic(r),
-            disabled: Boolean(r.disabled),
-            entries: Number(r.entry_count || 0),
-          })),
+            disabled,
+            entries,
+            totpEnabled: Boolean(r.totp_enabled),
+          };
+        });
+        return jsonResponse(200, {
+          summary: {
+            totalUsers: users.length,
+            activeUsers: users.length - disabledUsers,
+            disabledUsers,
+            active7d,
+            active30d,
+            totalEntries,
+            allowRegister: allowReg,
+          },
+          users,
         });
       }
       if (method === "POST") {
         const { user: admin } = await requireAdmin(db, request);
         const data = await readJson(request);
         const action = String(data.action || "");
+        if (action === "set-register") {
+          if (typeof data.allowRegister !== "boolean") {
+            throw new ApiError(400, "allowRegister 必须是布尔值");
+          }
+          const next = await setRegisterAllowed(db, data.allowRegister);
+          return jsonResponse(200, { ok: true, allowRegister: next });
+        }
         const username = String(data.username || "").trim();
         const target = await db.prepare("SELECT * FROM users WHERE username = ?").bind(username).first();
         if (!target) throw new ApiError(404, "用户不存在");

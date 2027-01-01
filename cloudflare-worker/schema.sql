@@ -91,3 +91,9 @@ CREATE TABLE IF NOT EXISTS used_totp (
   PRIMARY KEY (user_id, step)
 );
 CREATE INDEX IF NOT EXISTS idx_used_totp_used_at ON used_totp(used_at);
+
+CREATE TABLE IF NOT EXISTS settings (
+  key TEXT PRIMARY KEY,
+  value TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
