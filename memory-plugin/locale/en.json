@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Remote memory library",
+    "description": "Sign in over HTTPS and store or recall long-term memory in your own SQLite memory library.",
+    "detail": "docs/DETAIL.md"
+  }
+}

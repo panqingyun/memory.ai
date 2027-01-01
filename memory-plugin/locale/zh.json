@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "远程记忆库",
+    "description": "通过 HTTPS 登录，在属于你自己的 SQLite 记忆库中读写长期记忆。",
+    "detail": "docs/DETAIL.md"
+  }
+}

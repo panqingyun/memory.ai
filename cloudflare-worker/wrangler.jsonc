@@ -1,0 +1,37 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "ai-memory-site",
+  "main": "src/worker.js",
+  "compatibility_date": "2026-12-31",
+  "observability": {
+    "enabled": true,
+    "traces": {
+      "enabled": true
+    }
+  },
+  "assets": {
+    "directory": "./public",
+    "binding": "ASSETS",
+    "run_worker_first": true
+  },
+  "vars": {
+    "ALLOW_REGISTER": "1"
+  },
+  "routes": [
+    {
+      "pattern": "memory.net.ai",
+      "custom_domain": true
+    },
+    {
+      "pattern": "www.memory.net.ai",
+      "custom_domain": true
+    }
+  ],
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "ai-memory-db",
+      "database_id": "de5169f7-20b0-41ab-9fbe-e4c3d805c273"
+    }
+  ]
+}

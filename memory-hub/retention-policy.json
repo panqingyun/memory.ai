@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "enabled": true,
+  "temporaryDays": 30,
+  "completedTaskDays": 90,
+  "coolDays": 90,
+  "expireDays": 365,
+  "graceDays": 30,
+  "softBytes": 524288000,
+  "hardBytes": 1073741824,
+  "backupRecent": 10,
+  "backupDays": 7,
+  "backupWeeks": 4,
+  "backupMonths": 3
+}

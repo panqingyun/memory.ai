@@ -1,0 +1,2809 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light">
+<title>AI Memory · 记忆库与密码本</title>
+<style>
+  :root {
+    --bg: #faf9f6;
+    --card: #ffffff;
+    --ink: #141413;
+    --ink-soft: #4a4a46;
+    --muted: #7a7974;
+    --line: #e6e4df;
+    --accent: #141413;
+    --accent-dark: #2e2e2b;
+    --link: #2452b3;
+    --danger: #b91c1c;
+    --ok: #15803d;
+    --radius: 10px;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; }
+  body {
+    background: var(--bg);
+    color: var(--ink);
+    font: 14.5px/1.65 -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+    min-height: 100vh;
+    -webkit-font-smoothing: antialiased;
+  }
+  .wrap { max-width: 820px; margin: 0 auto; padding: 20px 16px 48px; }
+  .landing-wrap { max-width: 1020px; margin: 0 auto; padding: 0 24px 72px; }
+  .hidden { display: none !important; }
+  h1 { font-size: 20px; margin: 0; letter-spacing: -0.015em; font-weight: 600; }
+  h2 { font-size: 16px; margin: 0 0 10px; font-weight: 600; letter-spacing: -0.01em; }
+  h3 { font-size: 15px; margin: 0; font-weight: 600; }
+  .muted { color: var(--muted); font-size: 13px; }
+  .card {
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    padding: 18px 20px;
+    margin-top: 14px;
+  }
+  label { display: block; font-size: 13px; color: var(--ink-soft); margin: 10px 0 4px; }
+  input[type=text], input[type=password], select, textarea {
+    width: 100%;
+    padding: 8px 11px;
+    border: 1px solid #d5d3cd;
+    border-radius: 8px;
+    font: inherit;
+    color: inherit;
+    background: #fff;
+  }
+  textarea { min-height: 92px; resize: vertical; }
+  input:focus, select:focus, textarea:focus { outline: 2px solid #d4d4d0; border-color: var(--ink); }
+  button {
+    font: inherit;
+    border: 0;
+    border-radius: 8px;
+    padding: 8px 15px;
+    background: var(--accent);
+    color: #fff;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: background .15s ease, border-color .15s ease;
+  }
+  button:hover { background: var(--accent-dark); }
+  button:disabled { opacity: .5; cursor: not-allowed; }
+  button.ghost { background: #fff; color: var(--ink); border: 1px solid var(--line); }
+  button.ghost:hover { background: #f3f2ee; border-color: #cfcdc6; }
+  button.small { padding: 5px 11px; font-size: 13px; }
+  button.danger { background: #fff; color: var(--danger); border: 1px solid #fca5a5; }
+  button.danger:hover { background: #fef2f2; }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  .tabs {
+    display: inline-flex; gap: 4px; margin-top: 14px; padding: 4px;
+    background: #eceae4; border-radius: 9px; flex-wrap: wrap;
+  }
+  .tab {
+    background: transparent; color: var(--ink-soft); font-size: 13.5px; font-weight: 500;
+    border: 0; padding: 6px 14px; border-radius: 6px;
+  }
+  .tab:hover { background: rgba(255,255,255,0.65); color: var(--ink); }
+  .tab.active { background: #fff; color: var(--ink); box-shadow: 0 1px 2px rgba(20,20,19,0.06); }
+  .pill {
+    display: inline-flex; align-items: center; gap: 5px;
+    font-size: 12px; padding: 2px 9px; border-radius: 999px;
+    background: #f3f2ee; color: var(--ink-soft); border: 1px solid var(--line);
+  }
+  .pill.ok { background: #f0fdf4; color: var(--ok); border-color: #bbf7d0; }
+  .pill.warn { background: #fffbeb; color: #b45309; border-color: #fde68a; cursor: pointer; }
+  .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .toolbar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .search-group { display: flex; gap: 6px; flex: 1 1 260px; align-items: center; }
+  .subpanel { margin-top: 12px; padding: 14px; border-radius: 9px; background: #faf9f6; border: 1px solid var(--line); }
+  .lock-strip {
+    display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap;
+    margin-top: 12px; padding: 10px 14px; border-radius: 9px;
+    background: #f3f2ee; border: 1px solid var(--line); color: var(--ink); font-size: 13px;
+  }
+  .msg { margin-top: 10px; padding: 8px 12px; border-radius: 8px; font-size: 13px; }
+  .msg.err { background: #fef2f2; color: var(--danger); border: 1px solid #fecaca; }
+  .msg.ok { background: #f0fdf4; color: var(--ok); border-color: #bbf7d0; border: 1px solid #bbf7d0; }
+  .msg.info { background: #f3f2ee; color: var(--ink); border: 1px solid #d5d3cd; }
+  header.bar { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; padding-bottom: 4px; }
+  .brand-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .user-chip { font-size: 13px; color: var(--muted); }
+  .mem { border-top: 1px solid #f0efe9; padding: 14px 0; }
+  .mem:first-child { border-top: 0; padding-top: 4px; }
+  .mem-head { display: flex; justify-content: space-between; gap: 10px; align-items: baseline; flex-wrap: wrap; }
+  .mem-summary { margin: 6px 0 6px; font-weight: 500; color: var(--ink); line-height: 1.55; }
+  .mem-facts {
+    margin: 6px 0; padding: 8px 10px; border-radius: 7px;
+    background: #faf9f6; border: 1px solid #eceae4;
+    display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; font-size: 12.5px; line-height: 1.5;
+  }
+  .mem-fk { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; color: var(--muted); white-space: nowrap; }
+  .mem-fv { color: var(--ink); word-break: break-word; }
+  .mem-rules { margin: 6px 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 3px; }
+  .mem-rules li {
+    font-size: 12.5px; color: #9a3412; background: #fff7ed; border: 1px solid #fed7aa;
+    padding: 3px 8px; border-radius: 6px; line-height: 1.45;
+  }
+  .mem-entities { display: flex; gap: 5px; flex-wrap: wrap; margin: 6px 0 4px; }
+  .mem-ent {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 11px; color: var(--ink-soft); background: #f3f2ee; padding: 1px 6px; border-radius: 5px;
+  }
+  .mem-body { margin: 6px 0 6px; white-space: pre-wrap; word-break: break-word; color: #262624; }
+  .mem-body.sub { font-size: 12.5px; color: var(--ink-soft); }
+  .mem-foot { margin: 4px 0 0; color: var(--muted); font-size: 12px; }
+  .tag { font-size: 12px; color: var(--muted); white-space: nowrap; }
+  .kind { display: inline-block; font-size: 11px; padding: 1px 7px; border-radius: 999px; background: #f3f2ee; color: var(--ink-soft); margin-right: 6px; }
+  .kind.snap { background: #ecfdf5; color: #065f46; font-weight: 500; }
+  .cfg { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12.5px; background: #f6f5f1; border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; white-space: pre-wrap; word-break: break-all; }
+  code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12.5px; background: #f3f2ee; padding: 1px 5px; border-radius: 5px; word-break: break-all; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th, td { text-align: left; padding: 8px 6px; border-bottom: 1px solid var(--line); vertical-align: middle; }
+  th { color: var(--muted); font-weight: 500; }
+  .center { display: flex; justify-content: center; }
+  a.btn-link {
+    display: inline-block; text-decoration: none; font-size: 13px; padding: 6px 12px;
+    border-radius: 8px; border: 1px solid var(--line); color: var(--ink); background: #fff;
+  }
+  a.btn-link:hover { background: #f3f2ee; }
+  footer { margin-top: 28px; text-align: center; color: var(--muted); font-size: 12px; }
+
+  /* Editorial Landing Page */
+  .lp-nav {
+    display: flex; justify-content: space-between; align-items: center; gap: 16px;
+    height: 68px; border-bottom: 1px solid var(--line);
+  }
+  .lp-brand {
+    display: inline-flex; align-items: center; gap: 10px;
+    font-weight: 600; font-size: 15px; letter-spacing: -0.01em; color: var(--ink); text-decoration: none;
+  }
+  .lp-mark {
+    width: 14px; height: 14px; border-radius: 3px; background: var(--ink); display: inline-block;
+  }
+  .lp-links { display: flex; align-items: center; gap: 20px; font-size: 13.5px; }
+  .lp-links a { color: var(--ink-soft); text-decoration: none; }
+  .lp-links a:hover { color: var(--ink); }
+  .lp-hero {
+    display: grid; grid-template-columns: 1.15fr 0.85fr; gap: 48px; align-items: center;
+    padding: 68px 0 60px; border-bottom: 1px solid var(--line);
+  }
+  .lp-kicker {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 11.5px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted);
+    margin: 0 0 16px;
+  }
+  .lp-title {
+    font-size: clamp(30px, 4.2vw, 42px); line-height: 1.18; letter-spacing: -0.03em;
+    font-weight: 600; margin: 0 0 18px; color: var(--ink);
+  }
+  .lp-lead {
+    font-size: 15.5px; line-height: 1.7; color: var(--ink-soft); margin: 0 0 28px; max-width: 46ch;
+  }
+  .lp-actions { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+  .lp-btn-primary {
+    padding: 10px 20px; font-size: 14px; font-weight: 500; border-radius: 8px;
+    background: var(--ink); color: #fff; border: 1px solid var(--ink); cursor: pointer; text-decoration: none;
+  }
+  .lp-btn-primary:hover { background: var(--accent-dark); }
+  .lp-btn-outline {
+    padding: 10px 18px; font-size: 14px; font-weight: 500; border-radius: 8px;
+    background: transparent; color: var(--ink); border: 1px solid #d5d3cd; cursor: pointer; text-decoration: none;
+  }
+  .lp-btn-outline:hover { background: #f3f2ee; border-color: #b8b5ad; }
+
+  .arch-box {
+    background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 20px 22px;
+  }
+  .arch-head {
+    display: flex; justify-content: space-between; align-items: center;
+    padding-bottom: 12px; margin-bottom: 14px; border-bottom: 1px solid var(--line);
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12px; color: var(--muted);
+  }
+  .arch-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--ok); display: inline-block; margin-right: 6px; }
+  .arch-step { padding: 10px 0; border-bottom: 1px dashed #ebe9e4; }
+  .arch-step:last-child { border-bottom: 0; padding-bottom: 2px; }
+  .arch-label {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 11.5px; color: var(--muted); margin-bottom: 3px;
+  }
+  .arch-title { font-size: 14px; font-weight: 600; color: var(--ink); margin-bottom: 2px; }
+  .arch-desc { font-size: 12.5px; color: var(--ink-soft); line-height: 1.55; }
+
+  .lp-section { padding: 56px 0; border-bottom: 1px solid var(--line); }
+  .lp-sec-head {
+    display: flex; justify-content: space-between; align-items: baseline; gap: 16px; flex-wrap: wrap;
+    margin-bottom: 28px;
+  }
+  .lp-sec-title { font-size: 20px; font-weight: 600; letter-spacing: -0.02em; margin: 0; }
+  .lp-sec-sub { font-size: 13.5px; color: var(--muted); margin: 0; }
+  .lp-cols-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 32px; }
+  .lp-num {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 12px; color: var(--muted); margin-bottom: 10px;
+  }
+  .lp-col-title { font-size: 15px; font-weight: 600; margin: 0 0 8px; color: var(--ink); }
+  .lp-col-body { font-size: 13.5px; line-height: 1.7; color: var(--ink-soft); margin: 0; }
+
+  .lp-split { display: grid; grid-template-columns: 1fr 1.05fr; gap: 40px; align-items: start; }
+  .lp-step-list { list-style: none; padding: 0; margin: 0; }
+  .lp-step-list li {
+    display: grid; grid-template-columns: 32px 1fr; gap: 12px;
+    padding: 14px 0; border-top: 1px solid var(--line);
+  }
+  .lp-step-list li:first-child { border-top: 0; padding-top: 0; }
+  .lp-step-n {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 12px; color: var(--muted); padding-top: 2px;
+  }
+  .lp-code-card {
+    background: #171716; color: #ecebe6; border-radius: 10px; overflow: hidden;
+    border: 1px solid #262624;
+  }
+  .lp-code-top {
+    display: flex; justify-content: space-between; align-items: center;
+    padding: 10px 14px; border-bottom: 1px solid #2a2a28;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12px; color: #a3a29c;
+  }
+  .lp-code-copy {
+    background: #2a2a28; color: #ecebe6; border: 1px solid #3c3c39;
+    font-size: 12px; padding: 3px 10px; border-radius: 6px; cursor: pointer;
+  }
+  .lp-code-copy:hover { background: #3a3a37; }
+  .lp-code-pre {
+    margin: 0; padding: 16px; overflow-x: auto;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 12.5px; line-height: 1.7; color: #e5e4df;
+  }
+  .lp-code-cm { color: #8c8b85; }
+
+  .url-list { border-top: 1px solid var(--line); }
+  .url-row {
+    display: grid; grid-template-columns: 190px 1fr auto; gap: 16px; align-items: center;
+    padding: 13px 0; border-bottom: 1px solid var(--line);
+  }
+  .url-name { font-size: 13.5px; font-weight: 500; color: var(--ink); }
+  .url-note { font-size: 12px; color: var(--muted); display: block; margin-top: 1px; font-weight: 400; }
+  .url-addr {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 13px; color: var(--link); text-decoration: none; word-break: break-all;
+  }
+  .url-addr:hover { text-decoration: underline; }
+
+  .lp-foot {
+    display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px;
+    padding-top: 28px; font-size: 12.5px; color: var(--muted);
+  }
+  .lp-foot a { color: var(--muted); text-decoration: none; }
+  .lp-foot a:hover { color: var(--ink); }
+
+  @media (max-width: 820px) {
+    .lp-hero { grid-template-columns: 1fr; gap: 32px; padding: 44px 0 40px; }
+    .lp-cols-3 { grid-template-columns: 1fr; gap: 22px; }
+    .lp-split { grid-template-columns: 1fr; gap: 24px; }
+    .url-row { grid-template-columns: 1fr; gap: 8px; }
+  }
+  @media (max-width: 560px) {
+    .wrap { padding: 14px 12px 36px; }
+    .landing-wrap { padding: 0 16px 48px; }
+    .card { padding: 15px; }
+    .grid-2 { grid-template-columns: 1fr; }
+    .hide-sm { display: none; }
+    .lp-links { gap: 12px; }
+  }
+</style>
+</head>
+<body>
+<!-- 介绍首页 -->
+<section id="landing-view" class="landing-wrap">
+  <nav class="lp-nav">
+    <a class="lp-brand" href="./"><span class="lp-mark" aria-hidden="true"></span>AI Memory</a>
+    <div class="lp-links">
+      <a href="#how-to-connect" class="hide-sm">接入方式</a>
+      <a href="#direct-urls">直达地址</a>
+      <a href="guide">接入说明</a>
+      <button type="button" class="small" id="btn-lp-nav-auth">登录</button>
+    </div>
+  </nav>
+
+  <section class="lp-hero">
+    <div>
+      <p class="lp-kicker">End-to-End Encrypted · Zero-Disk MCP</p>
+      <h1 class="lp-title">属于自己的长期记忆，<br>只在本机解密。</h1>
+      <p class="lp-lead">
+        将端到端加密的长期记忆库与云端密码本合二为一。服务器只保存密文与哈希链，本机硬盘不留密钥文件；换到任何新电脑，输入一遍密码即可继续使用。
+      </p>
+      <div class="lp-actions">
+        <button type="button" class="lp-btn-primary" id="btn-lp-primary">登录 / 注册</button>
+        <a class="lp-btn-outline" href="guide">阅读 AI 接入说明</a>
+      </div>
+    </div>
+
+    <aside class="arch-box" aria-label="端到端架构边界">
+      <div class="arch-head">
+        <span><span class="arch-dot"></span>DATA BOUNDARY</span>
+        <span>AES-256-GCM</span>
+      </div>
+      <div class="arch-step">
+        <div class="arch-label">01 · LOCAL AI CLIENT</div>
+        <div class="arch-title">本地 AI 助手</div>
+        <div class="arch-desc">仅发起检索或写入请求，永远接触不到登录密码、Token 与加密密钥。</div>
+      </div>
+      <div class="arch-step">
+        <div class="arch-label">02 · LOCAL MCP PROXY + DESKTOP PROMPT</div>
+        <div class="arch-title">本机代理与授权弹窗</div>
+        <div class="arch-desc">输密码从云端将密码本拉入内存解密，完成加解密后仅把业务结果返回 AI，硬盘零残留。</div>
+      </div>
+      <div class="arch-step">
+        <div class="arch-label">03 · MEMORY.NET.AI</div>
+        <div class="arch-title">密文存储服务</div>
+        <div class="arch-desc">按用户隔离保存记忆密文、加密密码本、只追加哈希链与 TOTP 两步验证。</div>
+      </div>
+    </aside>
+  </section>
+
+  <section class="lp-section">
+    <div class="lp-sec-head">
+      <h2 class="lp-sec-title">为什么这样设计</h2>
+      <p class="lp-sec-sub">去掉本地明文文件，也避免把长期凭据交进模型上下文</p>
+    </div>
+    <div class="lp-cols-3">
+      <div>
+        <div class="lp-num">01</div>
+        <h3 class="lp-col-title">记忆库与密码本合一</h3>
+        <p class="lp-col-body">注册账号时自动生成 32 字节加密密钥与接入令牌，加密存入云端密码本的受保护核心条目（不可误删）。一套密码同时打通网页与本机授权。</p>
+      </div>
+      <div>
+        <div class="lp-num">02</div>
+        <h3 class="lp-col-title">本机零凭据文件</h3>
+        <p class="lp-col-body">不再在电脑硬盘保留 <code>key.txt</code>、<code>session.json</code> 或本地 <code>vault.json</code>。需要时弹窗在线拉取到内存解密，支持单次用完即清或 15 分钟自动锁定。</p>
+      </div>
+      <div>
+        <div class="lp-num">03</div>
+        <h3 class="lp-col-title">凭据不进 AI 上下文</h3>
+        <p class="lp-col-body">所有 HTTPS 请求与 AES-256-GCM 加解密都在本机 MCP 代理进程完成，AI 只读取解密后的记忆条目；可随时开启 TOTP 两步验证进一步加固账号。</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="lp-section" id="how-to-connect">
+    <div class="lp-sec-head">
+      <h2 class="lp-sec-title">三步接入本地 AI</h2>
+      <p class="lp-sec-sub">支持 Antigravity、Cursor、Claude Desktop、Codex 及命令行回退</p>
+    </div>
+    <div class="lp-split">
+      <ol class="lp-step-list">
+        <li>
+          <span class="lp-step-n">01</span>
+          <div>
+            <h3 class="lp-col-title">注册账号并开通云端密码本</h3>
+            <p class="lp-col-body">点击右上角注册，系统会在浏览器本机自动生成记忆密钥并加密同步到云端密码本。建议登录后在「设置」里开启两步验证（2FA）。</p>
+          </div>
+        </li>
+        <li>
+          <span class="lp-step-n">02</span>
+          <div>
+            <h3 class="lp-col-title">下载工具包并在本机安装</h3>
+            <p class="lp-col-body">下载工具包解压后运行 Windows 一键脚本，自动探测 Python 并生成零密钥 MCP 配置，不写入任何密码或令牌。</p>
+          </div>
+        </li>
+        <li>
+          <span class="lp-step-n">03</span>
+          <div>
+            <h3 class="lp-col-title">弹窗授权即可跨会话读写</h3>
+            <p class="lp-col-body">直接对 AI 说「查一下家庭记忆库」，桌面会弹出授权窗并展示请求摘要，输入一遍密码选定核心凭据即可放行。</p>
+          </div>
+        </li>
+      </ol>
+
+      <div class="lp-code-card">
+        <div class="lp-code-top">
+          <span>Windows PowerShell · 一键安装</span>
+          <button type="button" class="lp-code-copy" id="btn-lp-copy-cmd">复制命令</button>
+        </div>
+        <pre class="lp-code-pre" id="lp-install-cmd"><span class="lp-code-cm"># 1. 下载并解压工具包</span>
+Invoke-WebRequest https://memory.net.ai/memory/downloads/ai-memory-skill.zip -OutFile ai-memory.zip
+Expand-Archive ai-memory.zip -DestinationPath .\ai-memory -Force
+
+<span class="lp-code-cm"># 2. 安装零落盘 MCP 插件（自动生成配置，不保存任何密钥）</span>
+cd .\ai-memory\ai-memory
+.\install-antigravity.ps1
+
+<span class="lp-code-cm"># 或者：直接把下面的 AI 接入说明链接发给你的 AI 客户端</span>
+<span class="lp-code-cm"># https://memory.net.ai/memory/guide</span></pre>
+      </div>
+    </div>
+  </section>
+
+  <section class="lp-section" id="direct-urls" style="border-bottom:0;padding-bottom:24px;">
+    <div class="lp-sec-head">
+      <h2 class="lp-sec-title">线上直达地址</h2>
+      <p class="lp-sec-sub">纯 Markdown 格式，可直接发给任意 AI 阅读并按规范接入</p>
+    </div>
+    <div class="url-list">
+      <div class="url-row">
+        <div class="url-name">AI 接入说明<span class="url-note">纯 Markdown · 首选发给 AI</span></div>
+        <a class="url-addr" id="url-guide" href="guide">https://memory.net.ai/memory/guide</a>
+        <div class="row">
+          <button type="button" class="ghost small" data-copy-url="url-guide">复制</button>
+          <a class="btn-link" href="guide">打开</a>
+        </div>
+      </div>
+      <div class="url-row">
+        <div class="url-name">llms.txt 标准入口<span class="url-note">与接入说明内容一致</span></div>
+        <a class="url-addr" id="url-llms" href="llms.txt">https://memory.net.ai/memory/llms.txt</a>
+        <div class="row">
+          <button type="button" class="ghost small" data-copy-url="url-llms">复制</button>
+          <a class="btn-link" href="llms.txt">打开</a>
+        </div>
+      </div>
+      <div class="url-row">
+        <div class="url-name">Markdown 原文<span class="url-note">.md 后缀直链</span></div>
+        <a class="url-addr" id="url-guidemd" href="guide.md">https://memory.net.ai/memory/guide.md</a>
+        <div class="row">
+          <button type="button" class="ghost small" data-copy-url="url-guidemd">复制</button>
+          <a class="btn-link" href="guide.md">打开</a>
+        </div>
+      </div>
+      <div class="url-row">
+        <div class="url-name">工具与 Skill 压缩包<span class="url-note">含零落盘 MCP 代理、弹窗与安装脚本</span></div>
+        <a class="url-addr" id="url-zip" href="downloads/ai-memory-skill.zip">https://memory.net.ai/memory/downloads/ai-memory-skill.zip</a>
+        <div class="row">
+          <button type="button" class="ghost small" data-copy-url="url-zip">复制</button>
+          <a class="btn-link" href="downloads/ai-memory-skill.zip" download>下载</a>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <footer class="lp-foot">
+    <span>memory.net.ai/memory · AES-256-GCM · PBKDF2-SHA256 · Append-only</span>
+    <div class="row" style="gap:16px;">
+      <a href="guide">AI 接入说明</a>
+      <a href="llms.txt">llms.txt</a>
+      <a href="downloads/ai-memory-skill.zip">工具包</a>
+      <a href="/">返回主站</a>
+    </div>
+  </footer>
+</section>
+
+<div class="wrap hidden" id="app-shell">
+
+  <!-- 登录 / 注册 -->
+  <section id="auth-view" class="hidden">
+    <div class="center" style="padding-top:28px;">
+      <div class="card" style="width:100%;max-width:410px;">
+        <div class="row" style="justify-content:space-between;margin-bottom:10px;">
+          <a href="/" id="btn-auth-back" class="muted" style="text-decoration:none;">← 返回首页</a>
+          <span class="muted">memory.net.ai</span>
+        </div>
+        <h1>AI Memory</h1>
+        <p class="muted" style="margin:6px 0 0;">端到端加密的记忆库与密码本，一套密码打通网页与本机弹窗。</p>
+        <div class="tabs" role="tablist" style="margin-top:14px;">
+          <button type="button" class="tab active" id="tab-login" data-mode="login">登录</button>
+          <button type="button" class="tab" id="tab-register" data-mode="register">注册</button>
+        </div>
+        <form id="auth-form" autocomplete="on">
+          <label for="auth-username">用户名</label>
+          <input id="auth-username" type="text" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="32" required>
+          <label for="auth-password">密码（同时用于解锁云端密码本）</label>
+          <div class="row" style="flex-wrap:nowrap;">
+            <input id="auth-password" type="password" name="password" autocomplete="current-password" maxlength="200" required style="flex:1 1 auto;">
+            <button type="button" class="ghost small" id="btn-auth-toggle-pw" title="显示或隐藏密码">显示</button>
+          </div>
+          <div id="auth-confirm-wrap" class="hidden">
+            <label for="auth-password-confirm">确认密码</label>
+            <input id="auth-password-confirm" type="password" autocomplete="new-password" maxlength="200">
+          </div>
+          <div id="auth-totp-wrap" class="hidden">
+            <label for="auth-totp">🛡️ 两步验证码（输满 6 位自动登录，或输入一次性备用恢复码）</label>
+            <input id="auth-totp" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="32" placeholder="打开验证器 App 输入 6 位数字">
+            <label class="row" style="margin:8px 0 0;gap:6px;cursor:pointer;font-weight:400;">
+              <input id="auth-remember-device" type="checkbox" checked style="width:auto;">
+              <span>信任此浏览器 30 天（仅跳过验证码，随时可在设置里吊销）</span>
+            </label>
+          </div>
+          <p class="muted" id="auth-hint" style="margin: 8px 0 0;">还没有账号？切到「注册」，用户名 3-32 位字母/数字/._-，密码至少 8 位。</p>
+          <div class="row" style="margin-top:16px;">
+            <button type="submit" id="auth-submit">登录</button>
+          </div>
+          <div id="auth-msg" class="msg hidden"></div>
+        </form>
+        <p class="muted" style="margin-top:16px; text-align:center;">
+          <a href="guide" style="color:var(--accent);text-decoration:none;">AI 接入说明 (.md)</a> ·
+          <a href="downloads/ai-memory-skill.zip" style="color:var(--accent);text-decoration:none;">下载 AI 工具包</a>
+        </p>
+        <span id="base-url" class="hidden"></span>
+      </div>
+    </div>
+  </section>
+
+  <!-- 登录后 -->
+  <section id="app-view" class="hidden">
+    <header class="bar">
+      <div class="brand-row">
+        <h1>🧠 我的记忆库</h1>
+        <span class="pill" id="who"></span>
+        <span class="pill warn" id="header-lock-badge" title="点击管理解锁状态">🔒 未解锁</span>
+      </div>
+      <div class="row">
+        <button type="button" class="ghost small hidden" id="btn-header-lock">🔒 锁定</button>
+        <a class="btn-link" href="/" id="btn-app-home">首页</a>
+        <button type="button" class="ghost small" id="btn-logout">退出登录</button>
+      </div>
+    </header>
+
+    <div class="tabs" role="tablist">
+      <button type="button" class="tab active" data-panel="panel-memories">记忆</button>
+      <button type="button" class="tab" data-panel="panel-vault">密码本</button>
+      <button type="button" class="tab" data-panel="panel-settings">设置</button>
+      <button type="button" class="tab hidden" data-panel="panel-admin" id="tab-admin">管理</button>
+    </div>
+
+    <!-- 记忆主视图（搜索 + 记一条 + 列表合一） -->
+    <div class="card" id="panel-memories">
+      <div class="toolbar">
+        <form id="search-form" class="search-group">
+          <input id="search-query" type="text" placeholder="搜索记忆关键词…" maxlength="200" required>
+          <button type="submit" class="ghost small">搜索</button>
+          <button type="button" class="ghost small" id="btn-toggle-filter">筛选</button>
+        </form>
+        <div class="row">
+          <button type="button" class="small" id="btn-toggle-add">+ 记一条</button>
+          <button type="button" class="ghost small" id="btn-refresh">刷新</button>
+        </div>
+      </div>
+
+      <div id="search-filter-box" class="subpanel hidden">
+        <div class="grid-2">
+          <div>
+            <label for="search-project" style="margin-top:0;">限定项目（可选）</label>
+            <input id="search-project" type="text" maxlength="80" placeholder="例如 my-project">
+          </div>
+          <div style="display:flex;align-items:flex-end;padding-bottom:6px;">
+            <label class="row" style="margin:0;gap:6px;cursor:pointer;">
+              <input id="search-history" type="checkbox" style="width:auto;">
+              <span>包含已被替代的历史版本</span>
+            </label>
+          </div>
+        </div>
+      </div>
+
+      <div id="mem-locked-banner" class="lock-strip hidden">
+        <span>🔒 记忆已端到端加密，解锁后即可查看、搜索与写入。</span>
+        <div class="row">
+          <button type="button" class="small" id="btn-goto-vault-unlock">用密码本解锁</button>
+          <button type="button" class="ghost small" id="btn-goto-key-unlock">手动密钥 / 恢复码</button>
+        </div>
+      </div>
+
+      <div id="add-drawer" class="subpanel hidden">
+        <div class="row" style="justify-content:space-between;margin-bottom:4px;">
+          <h3>记一条新记忆</h3>
+          <button type="button" class="ghost small" id="btn-close-add">收起</button>
+        </div>
+        <form id="add-form">
+          <div class="grid-2">
+            <div>
+              <label for="add-topic">主题（原子化，一条只记一件事）</label>
+              <input id="add-topic" type="text" maxlength="200" required placeholder="简短概括这件事">
+            </div>
+            <div>
+              <label for="add-kind">类型</label>
+              <select id="add-kind">
+                <option value="fact">fact · 事实</option>
+                <option value="decision">decision · 决定</option>
+                <option value="preference">preference · 偏好</option>
+                <option value="progress">progress · 进度</option>
+                <option value="hypothesis">hypothesis · 假设</option>
+                <option value="correction">correction · 纠正</option>
+              </select>
+            </div>
+          </div>
+          <label for="add-summary">一句话结论（推荐，高密度电报体）</label>
+          <input id="add-summary" type="text" maxlength="400" placeholder="直接写核心结论/参数，不要客套或过程铺垫">
+          <div class="grid-2">
+            <div>
+              <label for="add-facts">关键事实（可选，每行 key: value）</label>
+              <textarea id="add-facts" rows="3" maxlength="8000" placeholder="server: memory.net.ai&#10;ttl: 15m / 1h / 4h"></textarea>
+            </div>
+            <div>
+              <label for="add-rules">硬约束 / 避坑（可选，每行一条）</label>
+              <textarea id="add-rules" rows="3" maxlength="4000" placeholder="禁止将密钥写入 localStorage&#10;修改后需重启服务"></textarea>
+            </div>
+          </div>
+          <div class="grid-2">
+            <div>
+              <label for="add-entities">关键实体（可选，逗号分隔）</label>
+              <input id="add-entities" type="text" maxlength="300" placeholder="server.py, vault_ui.py">
+            </div>
+            <div>
+              <label for="add-projects">项目（可选，逗号分隔）</label>
+              <input id="add-projects" type="text" maxlength="200" placeholder="my-project">
+            </div>
+          </div>
+          <div class="grid-2">
+            <div>
+              <label for="add-tags">标签（可选，项目现状卡可加 snapshot）</label>
+              <input id="add-tags" type="text" maxlength="200" placeholder="snapshot, security">
+            </div>
+            <div>
+              <label for="add-supersedes">替代旧记录 id（纠错/更新快照时填）</label>
+              <input id="add-supersedes" type="text" maxlength="64" placeholder="可选 UUID">
+            </div>
+          </div>
+          <details style="margin-top:8px;">
+            <summary class="muted" style="cursor:pointer;">补充正文（可选，已填上方结构化字段时可留空）</summary>
+            <textarea id="add-body" maxlength="20000" placeholder="仅需补充极短说明时填写（本地加密后上传）" style="margin-top:6px;"></textarea>
+          </details>
+          <div class="row" style="margin-top:12px;">
+            <button type="submit" id="add-submit" class="small">加密写入</button>
+          </div>
+          <div id="add-msg" class="msg hidden"></div>
+        </form>
+      </div>
+
+      <div id="search-msg" class="msg hidden"></div>
+      <div id="search-bar" class="row hidden" style="justify-content:space-between;margin-top:12px;padding-bottom:8px;border-bottom:1px solid var(--line);">
+        <span class="muted" id="search-summary"></span>
+        <button type="button" class="ghost small" id="btn-clear-search">返回最近记忆</button>
+      </div>
+      <div id="search-list" class="hidden" style="margin-top:8px;"></div>
+      <div id="latest-list" style="margin-top:12px;"></div>
+    </div>
+
+    <!-- 密码本 -->
+    <div class="card hidden" id="panel-vault">
+      <div class="row" style="justify-content:space-between;">
+        <h2 style="margin:0;">🔐 密码本</h2>
+        <span class="tag" id="vault-status-badge">未解锁</span>
+      </div>
+      <p class="muted" style="margin:4px 0 12px;">本地端到端加密后同步至云端，与桌面弹窗完全互通。</p>
+
+      <div id="vault-locked-box">
+        <div id="vault-init-hint" class="msg info hidden" style="margin-top:0; margin-bottom:10px;"></div>
+        <label for="vault-pw-input" id="vault-pw-label">输入密码本主密码</label>
+        <div class="row" style="flex-wrap:nowrap;">
+          <input type="password" id="vault-pw-input" placeholder="输入主密码解锁" autocomplete="off" style="flex:1 1 auto;">
+          <button type="button" class="ghost small" id="btn-vault-toggle-pw">显示</button>
+          <button type="button" class="small" id="btn-vault-unlock">解锁</button>
+        </div>
+        <div class="row hidden" id="vault-quick-init-row" style="margin-top:10px;">
+          <button type="button" class="ghost small" id="btn-vault-quick-init">一键用刚才的登录密码初始化云端密码本</button>
+        </div>
+      </div>
+
+      <div id="vault-unlocked-box" class="hidden">
+        <div id="vault-sync-pw-banner" class="msg info hidden" style="margin-top:0; margin-bottom:12px;">
+          <span>当前云端密码本的主密码与登录密码不同，同步后以后登录将自动解锁（免第 3 步输入）。</span>
+          <button type="button" class="small" id="btn-vault-sync-login-pw" style="margin-left:8px;">一键同步为登录密码</button>
+        </div>
+        <div class="toolbar" style="margin-bottom:12px;">
+          <input type="text" id="vault-filter" placeholder="搜索条目名称、网址或备注…" style="flex:1 1 200px;">
+          <button type="button" class="small" id="btn-vault-new">+ 新增</button>
+          <button type="button" class="ghost small" id="btn-vault-sync">同步</button>
+          <button type="button" class="ghost small" id="btn-vault-change-pw">改主密码</button>
+          <button type="button" class="ghost small" id="btn-vault-lock">锁定</button>
+        </div>
+
+        <form id="vault-item-form" class="subpanel hidden" style="margin-top:0; margin-bottom:14px;">
+          <h3 id="vault-form-title" style="margin-bottom:8px;">新增条目</h3>
+          <input type="hidden" id="vf-id">
+          <div class="grid-2">
+            <div>
+              <label for="vf-type">条目类型</label>
+              <select id="vf-type">
+                <option value="password">账号密码</option>
+                <option value="ai-memory">家庭记忆库</option>
+                <option value="secret">密钥 / 令牌 / 笔记</option>
+              </select>
+            </div>
+            <div>
+              <label for="vf-name">名称</label>
+              <input id="vf-name" type="text" maxlength="120" required>
+            </div>
+          </div>
+
+          <div id="vf-group-password">
+            <div class="grid-2">
+              <div>
+                <label for="vf-url">网址（可选）</label>
+                <input id="vf-url" type="text" maxlength="300" placeholder="https://...">
+              </div>
+              <div>
+                <label for="vf-username">用户名 / 邮箱（可选）</label>
+                <input id="vf-username" type="text" maxlength="120">
+              </div>
+            </div>
+            <label for="vf-password">密码</label>
+            <div class="row" style="flex-wrap:nowrap;">
+              <input id="vf-password" type="password" maxlength="500" style="flex:1 1 auto;">
+              <button type="button" class="ghost small" id="btn-vf-toggle-pw">显示</button>
+              <button type="button" class="ghost small" id="btn-vf-gen-pw">随机生成</button>
+            </div>
+          </div>
+
+          <div id="vf-group-memory" class="hidden">
+            <div class="grid-2">
+              <div>
+                <label for="vf-base-url">记忆库地址</label>
+                <input id="vf-base-url" type="text" maxlength="300" placeholder="https://memory.net.ai/memory">
+              </div>
+              <div>
+                <label for="vf-mem-user">用户名（可选）</label>
+                <input id="vf-mem-user" type="text" maxlength="120">
+              </div>
+            </div>
+            <label for="vf-token">访问令牌 (Token)</label>
+            <input id="vf-token" type="password" maxlength="500">
+            <label for="vf-enckey">加密密钥 (44 位 Base64)</label>
+            <input id="vf-enckey" type="password" maxlength="120">
+          </div>
+
+          <div id="vf-group-secret" class="hidden">
+            <label for="vf-secret">密钥 / 令牌 / 恢复码内容</label>
+            <textarea id="vf-secret" maxlength="20000"></textarea>
+          </div>
+
+          <label for="vf-notes">备注（可选）</label>
+          <input id="vf-notes" type="text" maxlength="500">
+
+          <div class="row" style="margin-top:12px;">
+            <button type="submit" id="btn-vf-save" class="small">加密并保存</button>
+            <button type="button" class="ghost small" id="btn-vf-cancel">取消</button>
+          </div>
+        </form>
+
+        <div id="vault-list"></div>
+      </div>
+
+      <div id="vault-msg" class="msg hidden"></div>
+    </div>
+
+    <!-- 统一设置页（低频项全部收纳于此） -->
+    <div id="panel-settings" class="hidden">
+      <div class="card" id="crypto-card">
+        <div class="row" style="justify-content:space-between;">
+          <h2 style="margin:0;">🔐 端到端加密与恢复码</h2>
+          <span class="tag" id="crypto-status">未解锁</span>
+        </div>
+        <div id="crypto-locked">
+          <p class="muted" style="margin:6px 0 10px;">通常通过「密码本」自动解锁；如需手动解锁或恢复旧密钥，可在此粘贴密钥或恢复码（仅存当前页面内存，刷新或关闭页面即自动锁定）。</p>
+          <div class="row">
+            <input type="password" id="crypto-key-input" placeholder="粘贴 44 位 Base64 加密密钥" style="flex:1 1 240px;" autocomplete="off">
+            <button type="button" class="small" id="btn-crypto-unlock">解锁</button>
+            <button type="button" class="ghost small" id="btn-crypto-generate">生成新密钥</button>
+          </div>
+          <div id="new-enc-wrap" class="hidden" style="margin-top:10px;">
+            <p class="muted" style="margin:0 0 6px;">新加密密钥（请妥善保存到密码本或备份）：</p>
+            <div class="cfg" id="new-enc-key"></div>
+            <div class="row" style="margin-top:8px;">
+              <button type="button" class="small" id="btn-copy-enc-key">复制密钥</button>
+            </div>
+          </div>
+          <div class="row" style="margin-top:10px;">
+            <input type="password" id="recovery-code-input" placeholder="或粘贴恢复码找回旧密钥" style="flex:1 1 240px;" autocomplete="off">
+            <button type="button" class="ghost small" id="btn-recovery-unlock">用恢复码解锁</button>
+          </div>
+        </div>
+        <div id="crypto-unlocked" class="hidden">
+          <p class="muted" style="margin:6px 0 10px;">已解锁（密钥仅保存在当前页面内存，刷新或关闭页面即自动锁定，不会写入浏览器存储）。</p>
+          <div class="row" style="justify-content:space-between;">
+            <span class="muted" id="recovery-status">恢复码：未设置</span>
+            <div class="row">
+              <button type="button" class="ghost small" id="btn-recovery-new">生成恢复码</button>
+              <button type="button" class="ghost small" id="btn-copy-dek">复制密钥</button>
+              <button type="button" class="ghost small" id="btn-crypto-forget">立即锁定</button>
+            </div>
+          </div>
+          <div id="new-recovery-wrap" class="hidden" style="margin-top:10px;">
+            <p class="muted" style="margin:0 0 6px;">恢复码（只显示一次，请抄到设备之外保存）：</p>
+            <div class="cfg" id="new-recovery-code"></div>
+            <div class="row" style="margin-top:8px;">
+              <button type="button" class="small" id="btn-copy-recovery">复制恢复码</button>
+            </div>
+          </div>
+        </div>
+        <div id="crypto-msg" class="msg hidden"></div>
+      </div>
+
+      <div class="card" id="panel-security">
+        <div class="row" style="justify-content:space-between;">
+          <h2 style="margin:0;">🛡️ 两步验证（TOTP 2FA）</h2>
+          <span class="tag" id="totp-status-badge">未开启</span>
+        </div>
+        <p class="muted" style="margin:4px 0 12px;">开启后，网页与桌面弹窗登录都需要 6 位验证器动态码（支持 Bitwarden / Google / 微软 Authenticator / 苹果密码）。</p>
+
+        <div id="totp-disabled-box">
+          <button type="button" class="small" id="btn-totp-setup">开启两步验证（生成二维码）</button>
+          <div id="totp-setup-box" class="hidden" style="margin-top:12px;">
+            <p class="muted" style="margin:0 0 8px;">1. 用验证器 App 扫描二维码（或手动录入密钥）：</p>
+            <div id="totp-qr-wrap" style="background:#fff;display:inline-block;padding:10px;border:1px solid var(--line);border-radius:10px;"></div>
+            <div class="row" style="margin-top:8px;">
+              <code id="totp-secret-text"></code>
+              <button type="button" class="ghost small" id="btn-totp-copy-secret">复制密钥</button>
+            </div>
+            <label for="totp-enable-code" style="margin-top:10px;">2. 输入 6 位验证码确认开启</label>
+            <div class="row" style="flex-wrap:nowrap;">
+              <input id="totp-enable-code" type="text" inputmode="numeric" maxlength="12" placeholder="6 位数字" style="max-width:180px;">
+              <button type="button" class="small" id="btn-totp-enable">确认启用</button>
+            </div>
+          </div>
+        </div>
+
+        <div id="totp-enabled-box" class="hidden">
+          <p class="muted" id="totp-enabled-desc" style="margin:0 0 10px;"></p>
+          <div id="totp-backup-wrap" class="hidden" style="margin-bottom:12px;">
+            <p class="muted" style="margin:0 0 6px;"><strong>⚠️ 一次性备用恢复码（只显示这一次，请抄到设备之外）：</strong></p>
+            <div class="cfg" id="totp-backup-codes"></div>
+            <div class="row" style="margin-top:8px;">
+              <button type="button" class="small" id="btn-totp-copy-backups">复制全部备用码</button>
+            </div>
+          </div>
+          <div id="trusted-devices-box" style="margin-top:14px;padding-top:12px;border-top:1px solid var(--line);">
+            <div class="row" style="justify-content:space-between;margin-bottom:8px;">
+              <strong style="font-size:13.5px;">已信任的设备（30 天免两步验证）</strong>
+              <button type="button" class="ghost small" id="btn-devices-revoke-all">全部不再信任</button>
+            </div>
+            <div id="trusted-devices-list"><p class="muted" style="margin:0;">加载中…</p></div>
+          </div>
+
+          <details style="margin-top:12px;">
+            <summary style="cursor:pointer;color:var(--danger);font-size:13px;">关闭两步验证</summary>
+            <div style="margin-top:10px;">
+              <label for="totp-disable-pw">当前登录密码</label>
+              <input id="totp-disable-pw" type="password" maxlength="200">
+              <label for="totp-disable-code">当前 6 位验证码（或备用恢复码）</label>
+              <input id="totp-disable-code" type="text" maxlength="32">
+              <div class="row" style="margin-top:10px;">
+                <button type="button" class="danger small" id="btn-totp-disable">确认关闭</button>
+              </div>
+            </div>
+          </details>
+        </div>
+
+        <div id="totp-msg" class="msg hidden"></div>
+      </div>
+
+      <div class="card" id="panel-tokens">
+        <h2>🔑 接入令牌与 AI 工具</h2>
+        <p class="muted" style="margin:0 0 10px;">令牌默认有效 <span id="token-days">180</span> 天，可随时吊销；修改密码会让全部令牌失效。</p>
+        <div class="row">
+          <input type="text" id="token-label" maxlength="60" placeholder="给新令牌起个名字（如：我的 AI）" style="flex:1 1 200px;">
+          <button type="button" class="small" id="btn-token-create">生成令牌</button>
+        </div>
+        <div id="token-msg" class="msg hidden"></div>
+        <div id="new-token-wrap" class="hidden" style="margin-top:10px;">
+          <p class="muted" style="margin:0 0 6px;">新令牌（仅显示这一次，请立即复制）：</p>
+          <div class="cfg" id="new-token"></div>
+          <div class="row" style="margin-top:8px;">
+            <button type="button" class="small" id="btn-new-token-copy">复制令牌</button>
+            <button type="button" class="ghost small" id="btn-new-token-clear">我已保存</button>
+          </div>
+        </div>
+        <div id="token-list" style="margin-top:12px;"></div>
+        <div class="row" style="margin-top:14px;padding-top:12px;border-top:1px solid var(--line);">
+          <a class="btn-link" href="guide">📄 AI 接入说明 (.md)</a>
+          <a class="btn-link" href="downloads/guide.md">📥 下载接入说明</a>
+          <a class="btn-link" href="downloads/ai-memory-skill.zip">🧩 下载 AI 工具包</a>
+        </div>
+        <details style="margin-top:10px;">
+          <summary class="muted" style="cursor:pointer;">查看 DSH 插件配置示例</summary>
+          <div class="cfg" id="plugin-config" style="margin-top:8px;"></div>
+        </details>
+      </div>
+
+      <div class="card">
+        <div class="row" style="justify-content:space-between;">
+          <div>
+            <h2 style="margin:0;">👤 账号密码</h2>
+            <p class="muted" style="margin:4px 0 0;">修改密码后会自动同步重加密已解锁的云端密码本，其他设备登录会失效。</p>
+          </div>
+          <button type="button" class="ghost small" id="btn-password">修改密码</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- 管理（仅管理员） -->
+    <div class="card hidden" id="panel-admin">
+      <div class="row" style="justify-content:space-between;">
+        <h2 style="margin:0;">用户管理</h2>
+        <button type="button" class="ghost small" id="btn-admin-refresh">刷新</button>
+      </div>
+      <div id="admin-msg" class="msg hidden"></div>
+      <div id="admin-table" style="margin-top:10px; overflow-x:auto;"></div>
+    </div>
+
+    <footer>
+      <span id="base-url-2" class="hidden"></span>
+      <a href="guide" style="color:inherit;text-decoration:none;">AI 接入说明 (.md)</a> ·
+      <a href="downloads/ai-memory-skill.zip" style="color:inherit;text-decoration:none;">下载 AI 工具包</a> ·
+      <a href="/" style="color:inherit;text-decoration:none;">返回主页</a>
+    </footer>
+  </section>
+</div>
+
+<script>
+(function () {
+  'use strict';
+  var TOKEN_KEY = 'memoryhub_token';
+  var token = '';
+  try { token = localStorage.getItem(TOKEN_KEY) || ''; } catch (e) { token = ''; }
+  var mode = 'login';
+  var me = null;
+  var entryCount = 0;
+  var hasRecovery = false;
+  var hasVault = false;
+  var vaultVersion = 0;
+  var totpEnabled = false;
+  var totpBackupRemaining = 0;
+  var userAuthScheme = 'legacy';
+  var sessionLoginPassword = '';
+  var vaultPassword = '';
+  var vaultPayload = null;
+  var vaultEnvelopeCache = null;
+
+  function $(id) { return document.getElementById(id); }
+  function show(el, on) { el.classList.toggle('hidden', !on); }
+  function esc(text) {
+    return String(text == null ? '' : text).replace(/[&<>"']/g, function (ch) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch];
+    });
+  }
+  function setMsg(el, kind, text) {
+    if (!text) { el.classList.add('hidden'); el.textContent = ''; return; }
+    el.className = 'msg ' + kind;
+    el.textContent = text;
+  }
+  function clearMsg(el) { el.className = 'msg hidden'; el.textContent = ''; }
+
+  function api(path, opts) {
+    opts = opts || {};
+    var headers = {};
+    if (opts.body !== undefined) headers['Content-Type'] = 'application/json';
+    if (token) headers['Authorization'] = 'Bearer ' + token;
+    return fetch('api/' + path, {
+      method: opts.method || 'GET',
+      headers: headers,
+      body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined
+    }).then(function (res) {
+      return res.text().then(function (text) {
+        var data = null;
+        try { data = text ? JSON.parse(text) : null; } catch (e) { data = null; }
+        if (!res.ok) {
+          var err = new Error((data && data.error) || ('请求失败（HTTP ' + res.status + '）'));
+          err.status = res.status;
+          err.code = data && data.code;
+          throw err;
+        }
+        return data;
+      });
+    });
+  }
+
+  function saveToken(value) {
+    token = value || '';
+    try {
+      if (token) localStorage.setItem(TOKEN_KEY, token);
+      else localStorage.removeItem(TOKEN_KEY);
+    } catch (e) { /* ignore */ }
+  }
+
+  function baseUrl() {
+    return location.origin + location.pathname.replace(/\/[^\/]*$/, '/');
+  }
+
+  // ---------------------------------------------------------------- auth
+  function setAuthMode(next) {
+    mode = next;
+    var isReg = mode === 'register';
+    $('tab-login').classList.toggle('active', mode === 'login');
+    $('tab-register').classList.toggle('active', isReg);
+    $('auth-submit').textContent = isReg ? '注册并开通记忆库 + 密码本' : '登录';
+    $('auth-password').setAttribute('autocomplete', isReg ? 'new-password' : 'current-password');
+    show($('auth-confirm-wrap'), isReg);
+    $('auth-password-confirm').required = isReg;
+    if (!isReg) $('auth-password-confirm').value = '';
+    show($('auth-totp-wrap'), false);
+    $('auth-totp').value = '';
+    $('auth-hint').textContent = isReg
+      ? '用户名 3-32 位字母/数字/._-，密码至少 8 位。注册后会自动创建你的加密密码本与记忆密钥。'
+      : '输入一遍密码即可登录并自动尝试解锁你的云端密码本与记忆库。';
+    clearMsg($('auth-msg'));
+  }
+
+  $('tab-login').addEventListener('click', function () { setAuthMode('login'); });
+  $('tab-register').addEventListener('click', function () { setAuthMode('register'); });
+  $('btn-auth-toggle-pw').addEventListener('click', function () {
+    var inp = $('auth-password');
+    var showing = inp.type === 'text';
+    var nextType = showing ? 'password' : 'text';
+    inp.type = nextType;
+    $('auth-password-confirm').type = nextType;
+    $('btn-auth-toggle-pw').textContent = showing ? '显示' : '隐藏';
+  });
+
+  function deviceTrustKey(username) {
+    return 'memoryhub_devtrust_' + String(username || '').trim().toLowerCase();
+  }
+  function loadDeviceTrust(username) {
+    try { return localStorage.getItem(deviceTrustKey(username)) || ''; } catch (e) { return ''; }
+  }
+  function saveDeviceTrust(username, tok) {
+    try {
+      if (tok) localStorage.setItem(deviceTrustKey(username), tok);
+      else localStorage.removeItem(deviceTrustKey(username));
+    } catch (e) { /* ignore */ }
+  }
+
+  $('auth-totp').addEventListener('input', function () {
+    var val = $('auth-totp').value.trim().replace(/\s+/g, '');
+    if (/^\d{6}$/.test(val) && !$('auth-submit').disabled) {
+      $('auth-form').dispatchEvent(new Event('submit', { cancelable: true }));
+    }
+  });
+
+  var ZK_AUTH_ITERATIONS = 200000;
+  function deriveAuthSecret(username, masterPassword) {
+    if (!encSubtle) {
+      return Promise.reject(new Error('当前页面不是 https 安全上下文，无法执行零知识认证（请使用 https://memory.net.ai/memory/）。'));
+    }
+    var normUser = String(username || '').trim().toLowerCase();
+    var salt = new TextEncoder().encode('aimemory:zk-auth:v1:' + normUser);
+    return encSubtle.importKey(
+      'raw',
+      new TextEncoder().encode(masterPassword),
+      { name: 'PBKDF2' },
+      false,
+      ['deriveBits']
+    ).then(function (baseKey) {
+      return encSubtle.deriveBits(
+        { name: 'PBKDF2', salt: salt, iterations: ZK_AUTH_ITERATIONS, hash: 'SHA-256' },
+        baseKey,
+        256
+      );
+    }).then(function (bits) {
+      return 'zk1$' + bytesToB64(new Uint8Array(bits));
+    });
+  }
+
+  $('auth-form').addEventListener('submit', function (ev) {
+    ev.preventDefault();
+    var username = $('auth-username').value.trim();
+    var password = $('auth-password').value;
+    var button = $('auth-submit');
+    clearMsg($('auth-msg'));
+    if (mode === 'register') {
+      var confirmPw = $('auth-password-confirm').value;
+      if (password.length < 8) {
+        setMsg($('auth-msg'), 'err', '密码长度至少 8 位。');
+        $('auth-password').focus();
+        return;
+      }
+      if (password !== confirmPw) {
+        setMsg($('auth-msg'), 'err', '两次输入的密码不一致，请核对后重试。');
+        $('auth-password-confirm').focus();
+        return;
+      }
+      button.disabled = true;
+      deriveAuthSecret(username, password).then(function (zkSecret) {
+        return api('register', {
+          method: 'POST',
+          body: { username: username, password: zkSecret, authScheme: 'zk1', createAccessToken: true }
+        });
+      }).then(function (data) {
+        saveToken(data.token);
+        userAuthScheme = 'zk1';
+        sessionLoginPassword = password;
+        return initVaultOnRegister(username, password, data.accessToken || data.token).then(function () {
+          return enterApp(password);
+        });
+      }).catch(function (err) {
+        setMsg($('auth-msg'), 'err', err.message);
+      }).then(function () { button.disabled = false; });
+      return;
+    }
+    button.disabled = true;
+    var totpCode = $('auth-totp').value.trim();
+    var extraFields = {};
+    if (totpCode) {
+      extraFields.totpCode = totpCode;
+      if ($('auth-remember-device').checked) {
+        extraFields.rememberDevice = true;
+        extraFields.deviceLabel = 'Web Browser (' + (navigator.platform || 'Browser') + ')';
+      }
+    } else {
+      var savedDev = loadDeviceTrust(username);
+      if (savedDev) extraFields.deviceToken = savedDev;
+    }
+    deriveAuthSecret(username, password).then(function (zkSecret) {
+      var loginBody = Object.assign({ username: username, password: zkSecret, authScheme: 'zk1' }, extraFields);
+      return api('login', { method: 'POST', body: loginBody }).catch(function (err) {
+        if (err.code === 'legacy_upgrade_required') {
+          var upgradeBody = Object.assign({}, loginBody, { legacyPassword: password });
+          return api('login', { method: 'POST', body: upgradeBody });
+        }
+        throw err;
+      });
+    })
+      .then(function (data) {
+        saveToken(data.token);
+        userAuthScheme = data.authScheme || 'zk1';
+        if (data.deviceToken) saveDeviceTrust(username, data.deviceToken);
+        sessionLoginPassword = password;
+        show($('auth-totp-wrap'), false);
+        $('auth-totp').value = '';
+        return enterApp(password);
+      })
+      .catch(function (err) {
+        if (err.code === 'totp_required') {
+          saveDeviceTrust(username, '');
+          show($('auth-totp-wrap'), true);
+          setMsg($('auth-msg'), 'info', err.message || '请输入 6 位两步验证码。');
+          $('auth-totp').focus();
+          return;
+        }
+        if (err.code === 'totp_invalid') {
+          show($('auth-totp-wrap'), true);
+          $('auth-totp').select();
+        }
+        setMsg($('auth-msg'), 'err', err.message);
+      })
+      .then(function () { button.disabled = false; });
+  });
+
+  function renderPluginConfig() {
+    $('plugin-config').textContent = [
+      'baseUrl: ' + baseUrl(),
+      'username: ' + me.username,
+      'password: <你登录用的密码>    # 或 tokenFile: ~/.config/ai-memory/session.json',
+      'encryptionKeyFile: ~/.config/ai-memory/key.txt',
+      'summaryCount: 8'
+    ].join('\n');
+  }
+
+  function enterApp(autoPassword) {
+    return api('me').then(function (data) {
+      me = data.user;
+      entryCount = (data.stats && data.stats.entries) || 0;
+      hasRecovery = !!(data.stats && data.stats.hasRecovery);
+      hasVault = !!(data.stats && data.stats.hasVault);
+      vaultVersion = (data.stats && data.stats.vaultVersion) || 0;
+      totpEnabled = !!(data.stats && data.stats.totpEnabled);
+      totpBackupRemaining = (data.stats && data.stats.totpBackupRemaining) || 0;
+      userAuthScheme = (data.stats && data.stats.authScheme) || 'legacy';
+      $('who').textContent = me.username + (me.isAdmin ? '（管理员）' : '');
+      renderPluginConfig();
+      updateTotpUI();
+      showView('app');
+      show($('tab-admin'), me.isAdmin);
+      if (!me.isAdmin) show($('panel-admin'), false);
+      if (me.isAdmin) show($('panel-admin'), false);
+      activatePanel('panel-memories');
+      return initEncKey().then(function () {
+        if (autoPassword) {
+          return tryAutoUnlockVault(autoPassword);
+        }
+        updateVaultUI();
+      }).then(function () {
+        refreshLatest();
+      });
+    });
+  }
+
+  function resetAuth() {
+    saveToken('');
+    me = null;
+    entryCount = 0;
+    hasRecovery = false;
+    hasVault = false;
+    vaultVersion = 0;
+    totpEnabled = false;
+    totpBackupRemaining = 0;
+    sessionLoginPassword = '';
+    lockVaultState();
+    clearNewTokenDisplay();
+    forgetEncKey();
+    setAuthMode('login');
+    showView('auth');
+  }
+
+  function showView(which) {
+    if (which === 'landing') {
+      location.href = '/';
+      return;
+    }
+    var isAuth = which === 'auth';
+    var isApp = which === 'app';
+    show($('landing-view'), false);
+    show($('app-shell'), true);
+    show($('auth-view'), isAuth);
+    show($('app-view'), isApp);
+  }
+
+  $('btn-lp-nav-auth').addEventListener('click', function () {
+    if (me) { showView('app'); return; }
+    setAuthMode('login');
+    showView('auth');
+    $('auth-username').focus();
+  });
+
+  $('btn-lp-primary').addEventListener('click', function () {
+    if (me) { showView('app'); return; }
+    setAuthMode('login');
+    showView('auth');
+    $('auth-username').focus();
+  });
+
+  $('btn-auth-back').addEventListener('click', function () {});
+
+  $('btn-app-home').addEventListener('click', function () {});
+
+  $('btn-lp-copy-cmd').addEventListener('click', function () {
+    var cmd = [
+      'Invoke-WebRequest ' + baseUrl() + 'downloads/ai-memory-skill.zip -OutFile ai-memory.zip',
+      'Expand-Archive ai-memory.zip -DestinationPath .\\ai-memory -Force',
+      'cd .\\ai-memory\\ai-memory',
+      '.\\install-antigravity.ps1'
+    ].join('\n');
+    copyText(cmd, $('btn-lp-copy-cmd'));
+  });
+
+  Array.prototype.forEach.call(document.querySelectorAll('button[data-copy-url]'), function (btn) {
+    btn.addEventListener('click', function () {
+      var el = $(btn.getAttribute('data-copy-url'));
+      if (el) copyText(el.textContent.trim(), btn);
+    });
+  });
+
+  $('btn-logout').addEventListener('click', function () {
+    api('logout', { method: 'POST' }).catch(function () {}).then(resetAuth);
+  });
+
+  // ---------------------------------------------------------------- panels
+  function activatePanel(id) {
+    Array.prototype.forEach.call(document.querySelectorAll('.tab[data-panel]'), function (t) {
+      t.classList.toggle('active', t.getAttribute('data-panel') === id);
+    });
+    ['panel-memories', 'panel-vault', 'panel-settings', 'panel-admin'].forEach(function (p) {
+      show($(p), p === id);
+    });
+    if (id === 'panel-admin') loadUsers();
+    if (id === 'panel-settings') {
+      clearMsg($('totp-msg'));
+      clearMsg($('token-msg'));
+      updateTotpUI();
+      if (totpEnabled) loadTrustedDevices();
+      loadTokens();
+    }
+    if (id === 'panel-vault') {
+      clearMsg($('vault-msg'));
+      refreshVaultStatus();
+    }
+  }
+
+  $('header-lock-badge').addEventListener('click', function () {
+    activatePanel(encKey ? 'panel-settings' : (hasVault ? 'panel-vault' : 'panel-settings'));
+  });
+  $('btn-goto-vault-unlock').addEventListener('click', function () { activatePanel('panel-vault'); });
+  $('btn-goto-key-unlock').addEventListener('click', function () { activatePanel('panel-settings'); });
+  $('btn-toggle-filter').addEventListener('click', function () {
+    $('search-filter-box').classList.toggle('hidden');
+  });
+  $('btn-toggle-add').addEventListener('click', function () {
+    var d = $('add-drawer');
+    var opening = d.classList.contains('hidden');
+    show(d, opening);
+    if (opening) $('add-topic').focus();
+  });
+  $('btn-close-add').addEventListener('click', function () { show($('add-drawer'), false); });
+  $('btn-clear-search').addEventListener('click', function () {
+    $('search-query').value = '';
+    clearMsg($('search-msg'));
+    show($('search-bar'), false);
+    show($('search-list'), false);
+    show($('latest-list'), true);
+  });
+
+  Array.prototype.forEach.call(document.querySelectorAll('.tab[data-panel]'), function (tab) {
+    tab.addEventListener('click', function () {
+      activatePanel(tab.getAttribute('data-panel'));
+    });
+  });
+
+  function kindLabel(kind) {
+    return { fact: '事实', decision: '决定', preference: '偏好', progress: '进度', hypothesis: '假设', correction: '纠正' }[kind] || kind || '';
+  }
+
+  function renderItems(container, items) {
+    if (!items || !items.length) {
+      container.innerHTML = '<p class="muted">还没有记忆。</p>';
+      return;
+    }
+    container.innerHTML = items.map(function (it) {
+      var projects = (it.projects || []).join(' / ');
+      var meta = [projects, it.score != null ? '匹配 ' + Number(it.score).toFixed(2) : ''].filter(Boolean).join(' · ');
+      var time = '';
+      if (it.created_at) {
+        var d = new Date(it.created_at);
+        if (!isNaN(d.getTime())) time = d.toLocaleString();
+      }
+      var tags = Array.isArray(it.tags) ? it.tags : [];
+      var isSnap = tags.some(function (t) { return normText(t) === 'snapshot'; });
+      var hasStruct = !!(it.summary || (it.facts && Object.keys(it.facts).length) || (it.rules && it.rules.length));
+
+      var sumHtml = it.summary ? ('<p class="mem-summary">' + esc(it.summary) + '</p>') : '';
+      var factsHtml = '';
+      if (it.facts && typeof it.facts === 'object' && !Array.isArray(it.facts)) {
+        var fkeys = Object.keys(it.facts);
+        if (fkeys.length) {
+          factsHtml = '<div class="mem-facts">' + fkeys.map(function (k) {
+            return '<span class="mem-fk">' + esc(k) + '</span><span class="mem-fv">' + esc(it.facts[k]) + '</span>';
+          }).join('') + '</div>';
+        }
+      }
+      var rulesHtml = '';
+      if (Array.isArray(it.rules) && it.rules.length) {
+        rulesHtml = '<ul class="mem-rules">' + it.rules.map(function (r) {
+          return '<li>⚠️ ' + esc(r) + '</li>';
+        }).join('') + '</ul>';
+      }
+      var entHtml = '';
+      if (Array.isArray(it.entities) && it.entities.length) {
+        entHtml = '<div class="mem-entities">' + it.entities.map(function (e) {
+          return '<span class="mem-ent">' + esc(e) + '</span>';
+        }).join('') + '</div>';
+      }
+      var bodyHtml = it.body ? ('<p class="mem-body' + (hasStruct ? ' sub' : '') + '">' + esc(it.body) + '</p>') : '';
+
+      return '<article class="mem">'
+        + '<div class="mem-head"><h3>' + esc(it.topic) + '</h3>'
+        + (meta ? '<span class="tag">' + esc(meta) + '</span>' : '') + '</div>'
+        + sumHtml + factsHtml + rulesHtml + bodyHtml + entHtml
+        + '<p class="mem-foot"><span class="kind">' + esc(kindLabel(it.kind)) + '</span>'
+        + (isSnap ? '<span class="kind snap">📌 快照</span>' : '')
+        + esc(time) + (it.superseded_by ? ' · 已被替代' : '') + '</p>'
+        + '</article>';
+    }).join('');
+  }
+
+  // ---------------------------------------------------------------- end-to-end encryption
+  var ENC_KEY_STORAGE = 'memoryhub_enc_key';
+  var encKey = null;
+  var encKeyB64 = null;
+  var encSubtle = (window.crypto && window.crypto.subtle) ? window.crypto.subtle : null;
+
+  function b64ToBytes(b64) {
+    var bin = atob(String(b64 || '').replace(/\s+/g, ''));
+    var out = new Uint8Array(bin.length);
+    for (var i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+    return out;
+  }
+
+  function bytesToB64(bytes) {
+    var chunks = [];
+    for (var i = 0; i < bytes.length; i += 0x8000) {
+      chunks.push(String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000)));
+    }
+    return btoa(chunks.join(''));
+  }
+
+  function aadBytes(id) {
+    return new TextEncoder().encode('memory-hub:entry:v1:' + id);
+  }
+
+  function updateHeaderLockButton() {
+    var btn = $('btn-header-lock');
+    if (btn) show(btn, !!(encKey || vaultPayload));
+  }
+
+  function updateCryptoUI() {
+    var locked = !encKey;
+    show($('crypto-locked'), locked);
+    show($('crypto-unlocked'), !locked);
+    show($('mem-locked-banner'), locked);
+    var hb = $('header-lock-badge');
+    hb.textContent = locked ? '🔒 未解锁' : '🔓 已解锁';
+    hb.className = 'pill ' + (locked ? 'warn' : 'ok');
+    $('crypto-status').textContent = locked ? '未解锁' : '已解锁';
+    $('recovery-status').textContent = '恢复码：' + (hasRecovery ? '已设置' : '未设置');
+    $('btn-recovery-new').textContent = hasRecovery ? '更换恢复码' : '生成恢复码';
+    updateHeaderLockButton();
+  }
+
+  function forgetEncKey() {
+    encKey = null;
+    encKeyB64 = null;
+    try { sessionStorage.removeItem(ENC_KEY_STORAGE); } catch (e) { /* ignore */ }
+    try { localStorage.removeItem(ENC_KEY_STORAGE); } catch (e) { /* ignore */ }
+    $('new-enc-key').textContent = '';
+    show($('new-enc-wrap'), false);
+    $('new-recovery-code').textContent = '';
+    show($('new-recovery-wrap'), false);
+    updateCryptoUI();
+  }
+
+  function useEncKey(b64) {
+    if (!encSubtle) return Promise.reject(new Error('当前页面不是 https 安全上下文，浏览器无法使用端到端加密（请用 https://memory.net.ai/memory/）。'));
+    var raw;
+    try {
+      raw = b64ToBytes(String(b64 || '').trim());
+    } catch (e) {
+      return Promise.reject(new Error('密钥不是合法的 base64。'));
+    }
+    if (raw.length !== 32) return Promise.reject(new Error('密钥必须是 32 字节的 base64（44 个字符）。'));
+    return encSubtle.importKey('raw', raw, { name: 'AES-GCM' }, false, ['encrypt', 'decrypt']).then(function (key) {
+      encKey = key;
+      encKeyB64 = String(b64 || '').trim();
+      // Strictly in-memory only: refreshing or closing the page always re-locks
+      try { sessionStorage.removeItem(ENC_KEY_STORAGE); } catch (e) { /* ignore */ }
+      try { localStorage.removeItem(ENC_KEY_STORAGE); } catch (e) { /* ignore */ }
+      updateCryptoUI();
+    });
+  }
+
+  function initEncKey() {
+    // Strictly in-memory only: always clear any legacy storage so page refresh locks immediately
+    encKey = null;
+    encKeyB64 = null;
+    try { sessionStorage.removeItem(ENC_KEY_STORAGE); } catch (e) { /* ignore */ }
+    try { localStorage.removeItem(ENC_KEY_STORAGE); } catch (e) { /* ignore */ }
+    updateCryptoUI();
+    return Promise.resolve();
+  }
+
+  $('btn-header-lock').addEventListener('click', function () {
+    forgetEncKey();
+    lockVaultState();
+    $('search-list').innerHTML = '';
+    show($('search-bar'), false);
+    show($('search-list'), false);
+    refreshLatest();
+  });
+
+  function decryptItem(item) {
+    if (!item || typeof item !== 'object') return Promise.reject(new Error('服务端返回了无法识别的记录'));
+    if (!item.enc) return Promise.resolve(item);
+    if (!encKey) {
+      var need = new Error('记忆已加密，需要先输入本机加密密钥解锁。');
+      need.needKey = true;
+      return Promise.reject(need);
+    }
+    return encSubtle.decrypt(
+      { name: 'AES-GCM', iv: b64ToBytes(item.enc.nonce), additionalData: aadBytes(item.id) },
+      encKey,
+      b64ToBytes(item.enc.ct)
+    ).then(function (plain) {
+      var content = JSON.parse(new TextDecoder().decode(plain));
+      var out = Object.assign({}, item, content);
+      delete out.enc;
+      delete out.encrypted;
+      return out;
+    }).catch(function () {
+      throw new Error('解密失败：密钥不匹配或数据损坏。');
+    });
+  }
+
+  function decryptItems(items) {
+    var out = [];
+    var chain = Promise.resolve();
+    (items || []).forEach(function (item) {
+      chain = chain.then(function () {
+        return decryptItem(item).then(function (decrypted) { out.push(decrypted); });
+      });
+    });
+    return chain.then(function () { return out; });
+  }
+
+  function encryptContent(id, content) {
+    if (!encKey) return Promise.reject(new Error('请先输入本机加密密钥解锁。'));
+    var nonce = window.crypto.getRandomValues(new Uint8Array(12));
+    var plain = new TextEncoder().encode(JSON.stringify(content));
+    return encSubtle.encrypt({ name: 'AES-GCM', iv: nonce, additionalData: aadBytes(id) }, encKey, plain).then(function (ct) {
+      return { v: 1, alg: 'AES-256-GCM', nonce: bytesToB64(nonce), ct: bytesToB64(new Uint8Array(ct)) };
+    });
+  }
+
+  function newUuid() {
+    if (window.crypto && typeof window.crypto.randomUUID === 'function') return window.crypto.randomUUID();
+    var bytes = window.crypto.getRandomValues(new Uint8Array(16));
+    bytes[6] = (bytes[6] & 0x0f) | 0x40;
+    bytes[8] = (bytes[8] & 0x3f) | 0x80;
+    var hex = '';
+    for (var i = 0; i < bytes.length; i++) hex += ('0' + bytes[i].toString(16)).slice(-2);
+    return hex.slice(0, 8) + '-' + hex.slice(8, 12) + '-' + hex.slice(12, 16) + '-' + hex.slice(16, 20) + '-' + hex.slice(20);
+  }
+
+  function normText(text) {
+    return String(text == null ? '' : text).normalize('NFKC').toLowerCase();
+  }
+
+  function flattenFactsText(facts) {
+    if (!facts || typeof facts !== 'object' || Array.isArray(facts)) return '';
+    return Object.keys(facts).map(function (k) { return k + ' ' + facts[k]; }).join(' ');
+  }
+
+  function scoreMemory(query, item) {
+    var q = normText(query).trim();
+    var titleZone = normText([
+      item.topic || '',
+      item.summary || '',
+      (item.entities || []).join(' '),
+      (item.tags || []).join(' ')
+    ].join(' '));
+    var text = normText([
+      titleZone,
+      flattenFactsText(item.facts),
+      (item.rules || []).join(' '),
+      item.body || ''
+    ].concat(item.projects || []).join(' '));
+    var parts = q.match(/[a-z0-9_]+|[\u3400-\u9fff]+/g) || [];
+    if (!parts.length) return 0;
+    var sum = 0;
+    parts.forEach(function (part) {
+      if (text.indexOf(part) !== -1) { sum += 1; return; }
+      if (/^[a-z0-9_]+$/.test(part)) {
+        var chars = Array.from(new Set(part.split('')));
+        var hit = chars.filter(function (ch) { return text.indexOf(ch) !== -1; }).length;
+        sum += (hit / Math.max(1, chars.length)) * 0.7;
+      } else {
+        var pairs = {};
+        for (var i = 0; i < part.length - 1; i++) pairs[part.slice(i, i + 2)] = true;
+        var keys = Object.keys(pairs);
+        if (!keys.length) keys = [part];
+        var phit = keys.filter(function (pair) { return text.indexOf(pair) !== -1; }).length;
+        sum += (phit / keys.length) * 0.85;
+      }
+    });
+    var score = sum / parts.length;
+    if (titleZone.indexOf(q) !== -1) score += 0.22;
+    else if (text.indexOf(q) !== -1) score += 0.1;
+    var isSnap = (item.tags || []).some(function (t) { return normText(t) === 'snapshot'; });
+    if (isSnap && score >= 0.45) score += 0.08;
+    return Math.round(score * 10000) / 10000;
+  }
+
+  function fetchAllEntries(history) {
+    var all = [];
+    function page(offset) {
+      return api('entries?limit=500&offset=' + offset + '&history=' + (history ? 1 : 0)).then(function (data) {
+        var batch = data.items || [];
+        all = all.concat(batch);
+        if (!batch.length || offset + batch.length >= (data.total || 0)) return all;
+        return page(offset + batch.length);
+      });
+    }
+    return page(0);
+  }
+
+  function refreshLatest() {
+    var list = $('latest-list');
+    show($('search-bar'), false);
+    show($('search-list'), false);
+    show(list, true);
+    list.innerHTML = '<p class="muted">加载中…</p>';
+    api('latest?n=20').then(function (data) {
+      return decryptItems(data.items || []);
+    }).then(function (items) {
+      renderItems(list, items);
+    }).catch(function (err) {
+      if (err.status === 401) return resetAuth();
+      if (err.needKey) {
+        list.innerHTML = '';
+        return;
+      }
+      list.innerHTML = '<p class="msg err">' + esc(err.message) + '</p>';
+    });
+  }
+
+  $('btn-refresh').addEventListener('click', refreshLatest);
+
+  $('search-form').addEventListener('submit', function (ev) {
+    ev.preventDefault();
+    clearMsg($('search-msg'));
+    var query = $('search-query').value.trim();
+    var project = $('search-project').value.trim();
+    var history = $('search-history').checked;
+    show($('latest-list'), false);
+    show($('search-bar'), true);
+    show($('search-list'), true);
+    $('search-summary').textContent = '搜索「' + query + '」…';
+    $('search-list').innerHTML = '<p class="muted">本地解密检索中…</p>';
+    fetchAllEntries(history).then(function (rows) {
+      return decryptItems(rows).then(function (items) {
+        if (project) {
+          var wanted = normText(project);
+          items = items.filter(function (it) {
+            return (it.projects || []).some(function (p) { return normText(p) === wanted; });
+          });
+        }
+        var scored = items.map(function (it) {
+          var copy = Object.assign({}, it);
+          copy.score = scoreMemory(query, copy);
+          return copy;
+        }).filter(function (it) { return it.score >= 0.45; })
+          .sort(function (a, b) { return (b.score - a.score) || ((b.seq || 0) - (a.seq || 0)); })
+          .slice(0, 20);
+        $('search-summary').textContent = '搜索「' + query + '」找到 ' + scored.length + ' 条结果';
+        renderItems($('search-list'), scored);
+      });
+    }).catch(function (err) {
+      if (err.status === 401) return resetAuth();
+      setMsg($('search-msg'), 'err', err.needKey ? '请先解锁记忆库后再搜索。' : err.message);
+      $('search-list').innerHTML = '';
+    });
+  });
+
+  $('btn-crypto-unlock').addEventListener('click', function () {
+    clearMsg($('crypto-msg'));
+    useEncKey($('crypto-key-input').value).then(function () {
+      $('crypto-key-input').value = '';
+      show($('new-enc-wrap'), false);
+      setMsg($('crypto-msg'), 'ok', '已解锁：密钥只保存在本浏览器，不会发送到服务器。');
+      refreshLatest();
+    }).catch(function (err) {
+      setMsg($('crypto-msg'), 'err', err.message);
+    });
+  });
+
+  $('btn-crypto-generate').addEventListener('click', function () {
+    clearMsg($('crypto-msg'));
+    if (!encSubtle) {
+      setMsg($('crypto-msg'), 'err', '当前页面不是 https 安全上下文，无法生成密钥。');
+      return;
+    }
+    if (entryCount > 0) {
+      setMsg($('crypto-msg'), 'err', '库里已有记忆：请粘贴原密钥（换新密钥会导致旧记忆无法解密）。');
+      return;
+    }
+    var raw = window.crypto.getRandomValues(new Uint8Array(32));
+    var b64 = bytesToB64(raw);
+    useEncKey(b64).then(function () {
+      $('new-enc-key').textContent = b64;
+      show($('new-enc-wrap'), true);
+      setMsg($('crypto-msg'), 'ok', '已生成并解锁；请把上面的密钥保存到 ~/.config/ai-memory/key.txt（Windows：C:\\Users\\<你>\\.config\\ai-memory\\key.txt）——这是本机工作副本；请马上设置恢复码并抄到设备外，key.txt 丢了可用恢复码重建。');
+    }).catch(function (err) {
+      setMsg($('crypto-msg'), 'err', err.message);
+    });
+  });
+
+  $('btn-copy-enc-key').addEventListener('click', function () {
+    copyText($('new-enc-key').textContent, $('btn-copy-enc-key'));
+  });
+
+  $('btn-crypto-forget').addEventListener('click', function () {
+    forgetEncKey();
+    setMsg($('crypto-msg'), 'info', '已清除本机保存的密钥。');
+    refreshLatest();
+  });
+
+  function recoveryAad() {
+    return new TextEncoder().encode('memory-hub:recovery:v1:' + (me ? me.username : ''));
+  }
+
+  $('btn-recovery-unlock').addEventListener('click', function () {
+    clearMsg($('crypto-msg'));
+    if (!encSubtle) {
+      setMsg($('crypto-msg'), 'err', '当前页面不是 https 安全上下文，无法使用端到端加密。');
+      return;
+    }
+    var codeText = $('recovery-code-input').value.trim();
+    var raw = null;
+    try { raw = b64ToBytes(codeText); } catch (e) { raw = null; }
+    if (!raw || raw.length !== 32) {
+      setMsg($('crypto-msg'), 'err', '恢复码必须是 32 字节的 base64（44 个字符）。');
+      return;
+    }
+    api('recovery').then(function (data) {
+      if (!data.recovery) throw new Error('该账号还没有设置恢复码；请先在已解锁的浏览器或已运行 recovery-new 的设备上生成。');
+      return encSubtle.importKey('raw', raw, { name: 'AES-GCM' }, false, ['decrypt']).then(function (rkey) {
+        return encSubtle.decrypt(
+          { name: 'AES-GCM', iv: b64ToBytes(data.recovery.nonce), additionalData: recoveryAad() },
+          rkey,
+          b64ToBytes(data.recovery.ct)
+        );
+      });
+    }).then(function (plain) {
+      var dek = new Uint8Array(plain);
+      if (dek.length !== 32) throw new Error('恢复出的密钥长度不对（恢复码不对？）');
+      var b64 = bytesToB64(dek);
+      return useEncKey(b64).then(function () {
+        $('recovery-code-input').value = '';
+        setMsg($('crypto-msg'), 'ok', '已用恢复码恢复并解锁；建议点「复制 key.txt 内容」把它存回 key.txt。');
+        refreshLatest();
+      });
+    }).catch(function (err) {
+      if (err.status === 401) return resetAuth();
+      var message = (err && err.name === 'OperationError')
+        ? '恢复码不对，或恢复码记录损坏。'
+        : (err && err.message ? err.message : String(err));
+      setMsg($('crypto-msg'), 'err', message);
+    });
+  });
+
+  $('btn-copy-dek').addEventListener('click', function () {
+    if (!encKeyB64) {
+      setMsg($('crypto-msg'), 'err', '没有可复制的密钥。');
+      return;
+    }
+    copyText(encKeyB64, $('btn-copy-dek'));
+  });
+
+  $('btn-recovery-new').addEventListener('click', function () {
+    clearMsg($('crypto-msg'));
+    if (!encKey || !encKeyB64) {
+      setMsg($('crypto-msg'), 'err', '请先解锁（输入本机密钥）后再生成恢复码。');
+      return;
+    }
+    if (hasRecovery && !window.confirm('更换恢复码后旧恢复码立即失效，确定继续？')) return;
+    var recoveryKey = window.crypto.getRandomValues(new Uint8Array(32));
+    var recoveryCode = bytesToB64(recoveryKey);
+    var nonce = window.crypto.getRandomValues(new Uint8Array(12));
+    encSubtle.importKey('raw', recoveryKey, { name: 'AES-GCM' }, false, ['encrypt']).then(function (rkey) {
+      return encSubtle.encrypt(
+        { name: 'AES-GCM', iv: nonce, additionalData: recoveryAad() },
+        rkey,
+        new Uint8Array(b64ToBytes(encKeyB64))
+      );
+    }).then(function (ct) {
+      return api('recovery', {
+        method: 'POST',
+        body: { blob: { v: 1, alg: 'AES-256-GCM', nonce: bytesToB64(nonce), ct: bytesToB64(new Uint8Array(ct)) } }
+      });
+    }).then(function () {
+      hasRecovery = true;
+      $('new-recovery-code').textContent = recoveryCode;
+      show($('new-recovery-wrap'), true);
+      updateCryptoUI();
+      setMsg($('crypto-msg'), 'ok', '已设置恢复码；请马上抄到密码管理器/纸上/另一台设备保存（别只放这台电脑）。');
+    }).catch(function (err) {
+      if (err.status === 401) return resetAuth();
+      setMsg($('crypto-msg'), 'err', err.message);
+    });
+  });
+
+  $('btn-copy-recovery').addEventListener('click', function () {
+    copyText($('new-recovery-code').textContent, $('btn-copy-recovery'));
+  });
+
+  function splitList(value) {
+    return value.split(',').map(function (s) { return s.trim(); }).filter(Boolean);
+  }
+
+  function splitLines(value) {
+    return String(value || '').split(/\r?\n/).map(function (s) { return s.trim(); }).filter(Boolean);
+  }
+
+  function parseFactsText(value) {
+    var out = {};
+    splitLines(value).forEach(function (line) {
+      var idx = line.indexOf(':');
+      var eq = line.indexOf('=');
+      if (idx === -1 || (eq !== -1 && eq < idx)) idx = eq;
+      if (idx === -1) idx = line.indexOf('：');
+      if (idx > 0) {
+        var k = line.slice(0, idx).trim();
+        var v = line.slice(idx + 1).trim();
+        if (k && v) out[k] = v;
+      }
+    });
+    return out;
+  }
+
+  $('add-form').addEventListener('submit', function (ev) {
+    ev.preventDefault();
+    clearMsg($('add-msg'));
+    if (!encKey) {
+      setMsg($('add-msg'), 'err', '请先解锁密码本或输入加密密钥，再添加记忆。');
+      return;
+    }
+    var topic = $('add-topic').value.trim();
+    var summary = $('add-summary').value.trim();
+    var facts = parseFactsText($('add-facts').value);
+    var rules = splitLines($('add-rules').value);
+    var entities = splitList($('add-entities').value);
+    var body = $('add-body').value.trim();
+    var kind = $('add-kind').value;
+    var supersedes = $('add-supersedes').value.trim();
+    var hasFacts = Object.keys(facts).length > 0;
+    if (!summary && !hasFacts && !rules.length && !body) {
+      setMsg($('add-msg'), 'err', '请至少填写「一句话结论」「关键事实」「硬约束」或「补充正文」之一。');
+      return;
+    }
+    var id = newUuid();
+    var isV2 = !!(summary || hasFacts || rules.length || entities.length);
+    var content = {
+      topic: topic,
+      kind: kind,
+      projects: splitList($('add-projects').value),
+      tags: splitList($('add-tags').value),
+      sources: ['web://memory/' + (me ? me.username : '')]
+    };
+    if (isV2) {
+      content.schema = 2;
+      if (summary) content.summary = summary;
+      if (hasFacts) content.facts = facts;
+      if (rules.length) content.rules = rules;
+      if (entities.length) content.entities = entities;
+      if (body) content.body = body;
+    } else {
+      content.body = body;
+    }
+    var button = $('add-submit');
+    button.disabled = true;
+    encryptContent(id, content).then(function (enc) {
+      var requestBody = { id: id, enc: enc };
+      if (supersedes) requestBody.supersedes = supersedes;
+      return api('remember', { method: 'POST', body: requestBody });
+    }).then(function (data) {
+      setMsg($('add-msg'), 'ok', '已加密写入 id=' + data.id + ' hash=' + String(data.hash).slice(0, 12) + '…' + (data.warning ? '；' + data.warning : ''));
+      $('add-form').reset();
+      entryCount += 1;
+      show($('add-drawer'), false);
+      refreshLatest();
+    }).catch(function (err) {
+      if (err.status === 401) return resetAuth();
+      setMsg($('add-msg'), 'err', err.message);
+    }).then(function () { button.disabled = false; });
+  });
+
+  // ---------------------------------------------------------------- unified E2E Vault (ai-vault-v1)
+  var VAULT_AAD = new TextEncoder().encode('ai-vault:v1');
+  var VAULT_PBKDF2_ITERS = 600000;
+
+  function deriveVaultKeyPbkdf2(password, saltBytes, iterations) {
+    if (!encSubtle) return Promise.reject(new Error('当前页面不是 https 安全上下文，无法使用端到端加密。'));
+    return encSubtle.importKey(
+      'raw',
+      new TextEncoder().encode(password),
+      { name: 'PBKDF2' },
+      false,
+      ['deriveKey']
+    ).then(function (baseKey) {
+      return encSubtle.deriveKey(
+        { name: 'PBKDF2', salt: saltBytes, iterations: iterations, hash: 'SHA-256' },
+        baseKey,
+        { name: 'AES-GCM', length: 256 },
+        false,
+        ['encrypt', 'decrypt']
+      );
+    });
+  }
+
+  function encryptVaultPayload(password, payload) {
+    var salt = window.crypto.getRandomValues(new Uint8Array(16));
+    var nonce = window.crypto.getRandomValues(new Uint8Array(12));
+    var normalized = { version: 1, items: Array.isArray(payload.items) ? payload.items : [] };
+    var plain = new TextEncoder().encode(JSON.stringify(normalized));
+    return deriveVaultKeyPbkdf2(password, salt, VAULT_PBKDF2_ITERS).then(function (vkey) {
+      return encSubtle.encrypt({ name: 'AES-GCM', iv: nonce, additionalData: VAULT_AAD }, vkey, plain);
+    }).then(function (ct) {
+      return {
+        format: 'ai-vault-v1',
+        kdf: { alg: 'pbkdf2-sha256', iterations: VAULT_PBKDF2_ITERS, salt: bytesToB64(salt) },
+        enc: { v: 1, alg: 'AES-256-GCM', nonce: bytesToB64(nonce), ct: bytesToB64(new Uint8Array(ct)) },
+        updated_at: new Date().toISOString()
+      };
+    });
+  }
+
+  function decryptVaultEnvelope(password, envelope) {
+    if (!envelope || envelope.format !== 'ai-vault-v1' || !envelope.kdf || !envelope.enc) {
+      return Promise.reject(new Error('密码本密文格式无法识别。'));
+    }
+    if (envelope.kdf.alg !== 'pbkdf2-sha256') {
+      return Promise.reject(new Error('该云端密码本使用 ' + envelope.kdf.alg + ' 加密，请在桌面端同步升级为跨端格式后使用。'));
+    }
+    var salt = b64ToBytes(envelope.kdf.salt);
+    var nonce = b64ToBytes(envelope.enc.nonce);
+    var ct = b64ToBytes(envelope.enc.ct);
+    var iters = Number(envelope.kdf.iterations || VAULT_PBKDF2_ITERS);
+    return deriveVaultKeyPbkdf2(password, salt, iters).then(function (vkey) {
+      return encSubtle.decrypt({ name: 'AES-GCM', iv: nonce, additionalData: VAULT_AAD }, vkey, ct);
+    }).then(function (plain) {
+      var obj = JSON.parse(new TextDecoder().decode(plain));
+      if (!obj || !Array.isArray(obj.items)) throw new Error('密码本内容结构损坏');
+      return obj;
+    }).catch(function (err) {
+      if (err && err.name === 'OperationError') throw new Error('密码本主密码错误或数据已损坏');
+      throw err;
+    });
+  }
+
+  function lockVaultState() {
+    vaultPassword = '';
+    vaultPayload = null;
+    vaultEnvelopeCache = null;
+    if ($('vault-pw-input')) $('vault-pw-input').value = '';
+    updateVaultUI();
+  }
+
+  function buildDefaultMemoryVaultItem(username, accessToken, memoryKeyB64) {
+    var now = new Date().toISOString();
+    return {
+      id: newUuid(),
+      name: '家庭记忆库核心凭据 (' + location.host + ')',
+      type: 'ai-memory',
+      protected: true,
+      base_url: baseUrl().replace(/\/$/, ''),
+      token: accessToken || '',
+      encryption_key: memoryKeyB64,
+      username: username || '',
+      notes: '系统自动写入的记忆库密钥与接入令牌，受保护不可删除；删除或篡改密钥会导致其他设备和 AI 无法解密历史记忆。',
+      created_at: now,
+      updated_at: now
+    };
+  }
+
+  function isProtectedVaultItem(item) {
+    return !!(item && item.protected === true);
+  }
+
+  function initVaultOnRegister(username, password, accessToken) {
+    if (!encSubtle) return Promise.resolve();
+    var raw = window.crypto.getRandomValues(new Uint8Array(32));
+    var memKeyB64 = bytesToB64(raw);
+    var payload = { version: 1, items: [buildDefaultMemoryVaultItem(username, accessToken, memKeyB64)] };
+    return encryptVaultPayload(password, payload).then(function (envelope) {
+      return api('vault', { method: 'PUT', body: { envelope: envelope, expectedVersion: 0 } }).then(function (res) {
+        hasVault = true;
+        vaultVersion = res.version || 1;
+        vaultPassword = password;
+        vaultPayload = payload;
+        vaultEnvelopeCache = envelope;
+        return useEncKey(memKeyB64).then(function () {
+          setMsg(
+            $('crypto-msg'),
+            'ok',
+            '注册成功！已自动生成记忆库加密密钥与接入令牌，并加密写入云端「🔐 密码本」中的【家庭记忆库核心凭据】（受保护不可删除）。以后在新设备或本机 AI 弹窗中，只需输入这一遍账号密码即可自动解锁，切勿删除或清空该核心条目。'
+          );
+        });
+      });
+    });
+  }
+
+  function applyVaultMemoryKeyIfLocked() {
+    if (!vaultPayload || !Array.isArray(vaultPayload.items)) return Promise.resolve(false);
+    var memItem = vaultPayload.items.find(function (it) { return it && it.type === 'ai-memory' && it.encryption_key; });
+    if (!memItem || encKey) return Promise.resolve(false);
+    return useEncKey(memItem.encryption_key).then(function () { return true; }).catch(function () { return false; });
+  }
+
+  function tryAutoUnlockVault(password) {
+    if (!encSubtle) { updateVaultUI(); return Promise.resolve(); }
+    return api('vault').then(function (data) {
+      hasVault = !!data.vault;
+      vaultVersion = data.version || 0;
+      vaultEnvelopeCache = data.vault || null;
+      if (!data.vault) {
+        updateVaultUI();
+        return;
+      }
+      return decryptVaultEnvelope(password, data.vault).then(function (payload) {
+        vaultPassword = password;
+        vaultPayload = payload;
+        updateVaultUI();
+        return applyVaultMemoryKeyIfLocked();
+      }).catch(function () {
+        updateVaultUI();
+      });
+    }).catch(function () {
+      updateVaultUI();
+    });
+  }
+
+  function saveVaultToCloud() {
+    if (!vaultPayload || !vaultPassword) return Promise.reject(new Error('密码本未解锁'));
+    return encryptVaultPayload(vaultPassword, vaultPayload).then(function (envelope) {
+      return api('vault', {
+        method: 'PUT',
+        body: { envelope: envelope, expectedVersion: vaultVersion }
+      }).then(function (res) {
+        hasVault = true;
+        vaultVersion = res.version || (vaultVersion + 1);
+        vaultEnvelopeCache = envelope;
+        updateVaultUI();
+        return res;
+      });
+    });
+  }
+
+  function updateVaultUI() {
+    var unlocked = !!vaultPayload;
+    show($('vault-locked-box'), !unlocked);
+    show($('vault-unlocked-box'), unlocked);
+    updateHeaderLockButton();
+    if (unlocked) {
+      $('vault-status-badge').textContent = '已解锁 · v' + vaultVersion + '（' + vaultPayload.items.length + ' 项）';
+      show($('vault-sync-pw-banner'), !!(sessionLoginPassword && vaultPassword && vaultPassword !== sessionLoginPassword));
+      renderVaultList();
+      return;
+    }
+    if (!hasVault) {
+      $('vault-status-badge').textContent = '未初始化';
+      $('vault-pw-label').textContent = '设置密码本主密码（只需输一遍，建议与登录密码一致）';
+      $('btn-vault-unlock').textContent = '初始化云端密码本';
+      $('vault-init-hint').textContent = '你的云端密码本尚未创建。输入一遍主密码（或点击下方一键用当前登录密码创建），即可自动把记忆库密钥安全同步到云端密码本。';
+      show($('vault-init-hint'), true);
+      show($('vault-quick-init-row'), !!sessionLoginPassword);
+    } else {
+      $('vault-status-badge').textContent = '已锁定 · 云端 v' + vaultVersion;
+      $('vault-pw-label').textContent = '输入密码本主密码（只需输一遍）';
+      $('btn-vault-unlock').textContent = '解锁密码本';
+      show($('vault-init-hint'), false);
+      show($('vault-quick-init-row'), false);
+    }
+  }
+
+  function refreshVaultStatus() {
+    return api('vault').then(function (data) {
+      hasVault = !!data.vault;
+      vaultVersion = data.version || 0;
+      vaultEnvelopeCache = data.vault || null;
+      if (vaultPayload && vaultPassword && data.vault) {
+        return decryptVaultEnvelope(vaultPassword, data.vault).then(function (fresh) {
+          vaultPayload = fresh;
+          updateVaultUI();
+        }).catch(function () {
+          lockVaultState();
+        });
+      }
+      updateVaultUI();
+    }).catch(function (err) {
+      if (err.status === 401) return resetAuth();
+      setMsg($('vault-msg'), 'err', err.message);
+    });
+  }
+
+  function createCloudVaultWithPassword(pw) {
+    if (!pw || pw.length < 6) {
+      setMsg($('vault-msg'), 'err', '主密码至少 6 个字符。');
+      return Promise.resolve();
+    }
+    var ensureKey = encKeyB64
+      ? Promise.resolve(encKeyB64)
+      : (entryCount > 0
+          ? Promise.resolve('')
+          : Promise.resolve(bytesToB64(window.crypto.getRandomValues(new Uint8Array(32)))));
+    return ensureKey.then(function (memKeyB64) {
+      var items = [];
+      if (memKeyB64) {
+        return api('tokens', { method: 'POST', body: { label: 'Vault 自动接入令牌' } }).then(function (tk) {
+          items.push(buildDefaultMemoryVaultItem(me ? me.username : '', tk.token, memKeyB64));
+          return { items: items, memKeyB64: memKeyB64 };
+        }, function () {
+          items.push(buildDefaultMemoryVaultItem(me ? me.username : '', '', memKeyB64));
+          return { items: items, memKeyB64: memKeyB64 };
+        });
+      }
+      return { items: items, memKeyB64: '' };
+    }).then(function (built) {
+      vaultPassword = pw;
+      vaultPayload = { version: 1, items: built.items };
+      return saveVaultToCloud().then(function () {
+        if (built.memKeyB64 && !encKey) return useEncKey(built.memKeyB64);
+      }).then(function () {
+        $('vault-pw-input').value = '';
+        setMsg($('vault-msg'), 'ok', '已加密创建云端密码本' + (built.items.length ? '并自动写入记忆库条目。' : '。'));
+        refreshLatest();
+      });
+    }).catch(function (err) {
+      vaultPassword = '';
+      vaultPayload = null;
+      updateVaultUI();
+      setMsg($('vault-msg'), 'err', err.message);
+    });
+  }
+
+  $('btn-vault-toggle-pw').addEventListener('click', function () {
+    var inp = $('vault-pw-input');
+    var showing = inp.type === 'text';
+    inp.type = showing ? 'password' : 'text';
+    $('btn-vault-toggle-pw').textContent = showing ? '显示' : '隐藏';
+  });
+
+  $('btn-vault-quick-init').addEventListener('click', function () {
+    clearMsg($('vault-msg'));
+    if (!sessionLoginPassword) return;
+    createCloudVaultWithPassword(sessionLoginPassword);
+  });
+
+  $('btn-vault-unlock').addEventListener('click', function () {
+    clearMsg($('vault-msg'));
+    var pw = $('vault-pw-input').value;
+    if (!pw) { setMsg($('vault-msg'), 'err', '请输入主密码'); return; }
+    if (!hasVault) {
+      createCloudVaultWithPassword(pw);
+      return;
+    }
+    var fetchEnv = vaultEnvelopeCache
+      ? Promise.resolve(vaultEnvelopeCache)
+      : api('vault').then(function (d) { vaultVersion = d.version || 0; vaultEnvelopeCache = d.vault; return d.vault; });
+    fetchEnv.then(function (env) {
+      if (!env) throw new Error('云端尚无密码本');
+      return decryptVaultEnvelope(pw, env);
+    }).then(function (payload) {
+      vaultPassword = pw;
+      vaultPayload = payload;
+      $('vault-pw-input').value = '';
+      updateVaultUI();
+      return applyVaultMemoryKeyIfLocked().then(function (unlockedMem) {
+        setMsg($('vault-msg'), 'ok', unlockedMem ? '密码本与记忆库已同时解锁。' : '密码本已解锁。');
+        if (unlockedMem) refreshLatest();
+      });
+    }).catch(function (err) {
+      setMsg($('vault-msg'), 'err', err.message);
+    });
+  });
+
+  $('vault-pw-input').addEventListener('keydown', function (ev) {
+    if (ev.key === 'Enter') { ev.preventDefault(); $('btn-vault-unlock').click(); }
+  });
+
+  $('btn-vault-lock').addEventListener('click', function () {
+    lockVaultState();
+    setMsg($('vault-msg'), 'info', '已锁定密码本并清除内存明文。');
+  });
+
+  $('btn-vault-sync').addEventListener('click', function () {
+    clearMsg($('vault-msg'));
+    refreshVaultStatus().then(function () {
+      setMsg($('vault-msg'), 'ok', '已同步云端最新密码本（v' + vaultVersion + '）。');
+    });
+  });
+
+  function refreshVaultCoreTokenIfNeeded(forceNew) {
+    if (!vaultPayload || !Array.isArray(vaultPayload.items)) return Promise.resolve(false);
+    var coreItem = vaultPayload.items.find(function (it) { return it && it.type === 'ai-memory'; });
+    if (!coreItem) return Promise.resolve(false);
+    var checkValid = (!forceNew && coreItem.token)
+      ? fetch('api/me', { headers: { Authorization: 'Bearer ' + coreItem.token } })
+          .then(function (r) { return r.ok; }, function () { return false; })
+      : Promise.resolve(false);
+    return checkValid.then(function (ok) {
+      if (ok) return false;
+      return api('tokens', { method: 'POST', body: { label: 'Vault 核心自动令牌' } }).then(function (tk) {
+        if (tk && tk.token) {
+          coreItem.token = tk.token;
+          coreItem.updated_at = new Date().toISOString();
+          return true;
+        }
+        return false;
+      }, function () { return false; });
+    });
+  }
+
+  $('btn-vault-sync-login-pw').addEventListener('click', function () {
+    clearMsg($('vault-msg'));
+    if (!vaultPayload || !sessionLoginPassword) return;
+    var oldPw = vaultPassword;
+    vaultPassword = sessionLoginPassword;
+    refreshVaultCoreTokenIfNeeded(false).then(function (tokRenewed) {
+      return saveVaultToCloud().then(function () {
+        setMsg($('vault-msg'), 'ok', '已将云端密码本主密码同步为当前登录密码（v' + vaultVersion + '）' + (tokRenewed ? '并自动刷新了核心接入令牌' : '') + '，以后登录将自动解锁。');
+      });
+    }).catch(function (err) {
+      vaultPassword = oldPw;
+      setMsg($('vault-msg'), 'err', err.message);
+    });
+  });
+
+  $('btn-vault-change-pw').addEventListener('click', function () {
+    clearMsg($('vault-msg'));
+    if (!vaultPayload) return;
+    var next = window.prompt('输入新的云端密码本主密码（建议与账号登录密码一致，至少 8 位）：');
+    if (next === null) return;
+    if (next.length < 8) { setMsg($('vault-msg'), 'err', '新主密码至少 8 位。'); return; }
+    var oldPw = vaultPassword;
+    vaultPassword = next;
+    refreshVaultCoreTokenIfNeeded(false).then(function (tokRenewed) {
+      return saveVaultToCloud().then(function () {
+        setMsg($('vault-msg'), 'ok', '已使用新主密码重新加密云端密码本（v' + vaultVersion + '）' + (tokRenewed ? '并自动刷新了核心接入令牌' : '') + '。');
+      });
+    }).catch(function (err) {
+      vaultPassword = oldPw;
+      setMsg($('vault-msg'), 'err', err.message);
+    });
+  });
+
+  function updateVaultFormFields() {
+    var t = $('vf-type').value;
+    show($('vf-group-password'), t === 'password');
+    show($('vf-group-memory'), t === 'ai-memory');
+    show($('vf-group-secret'), t === 'secret');
+  }
+
+  $('vf-type').addEventListener('change', updateVaultFormFields);
+  $('btn-vf-toggle-pw').addEventListener('click', function () {
+    var inp = $('vf-password');
+    var showing = inp.type === 'text';
+    inp.type = showing ? 'password' : 'text';
+    $('btn-vf-toggle-pw').textContent = showing ? '显示' : '隐藏';
+  });
+  $('btn-vf-gen-pw').addEventListener('click', function () {
+    var chars = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789!@#$%^&*';
+    var arr = window.crypto.getRandomValues(new Uint8Array(20));
+    var out = '';
+    for (var i = 0; i < arr.length; i++) out += chars[arr[i] % chars.length];
+    $('vf-password').value = out;
+    $('vf-password').type = 'text';
+    $('btn-vf-toggle-pw').textContent = '隐藏';
+  });
+
+  function openVaultForm(item) {
+    $('vault-item-form').reset();
+    $('vf-password').type = 'password';
+    $('btn-vf-toggle-pw').textContent = '显示';
+    if (item) {
+      var lockedProtected = isProtectedVaultItem(item);
+      $('vault-form-title').textContent = lockedProtected ? '编辑核心凭据（受保护，不可删除）' : '编辑条目';
+      $('vf-id').value = item.id || '';
+      $('vf-type').value = item.type || 'password';
+      $('vf-type').disabled = lockedProtected;
+      $('vf-name').value = item.name || '';
+      $('vf-url').value = item.url || '';
+      $('vf-username').value = item.username || '';
+      $('vf-password').value = item.password || '';
+      $('vf-base-url').value = item.base_url || baseUrl().replace(/\/$/, '');
+      $('vf-mem-user').value = item.username || '';
+      $('vf-token').value = item.token || '';
+      $('vf-enckey').value = item.encryption_key || '';
+      $('vf-secret').value = item.secret || '';
+      $('vf-notes').value = item.notes || '';
+    } else {
+      $('vault-form-title').textContent = '新增密码本条目';
+      $('vf-id').value = '';
+      $('vf-type').value = 'password';
+      $('vf-type').disabled = false;
+      $('vf-base-url').value = baseUrl().replace(/\/$/, '');
+      $('vf-mem-user').value = me ? me.username : '';
+      if (encKeyB64) $('vf-enckey').value = encKeyB64;
+    }
+    updateVaultFormFields();
+    show($('vault-item-form'), true);
+    $('vf-name').focus();
+  }
+
+  $('btn-vault-new').addEventListener('click', function () { openVaultForm(null); });
+  $('btn-vf-cancel').addEventListener('click', function () { show($('vault-item-form'), false); });
+
+  $('vault-item-form').addEventListener('submit', function (ev) {
+    ev.preventDefault();
+    clearMsg($('vault-msg'));
+    if (!vaultPayload) return;
+    var t = $('vf-type').value;
+    var id = $('vf-id').value || newUuid();
+    var now = new Date().toISOString();
+    var existing = vaultPayload.items.find(function (x) { return x.id === id; });
+    var entry = {
+      id: id,
+      name: $('vf-name').value.trim(),
+      type: t,
+      notes: $('vf-notes').value.trim(),
+      created_at: existing ? (existing.created_at || now) : now,
+      updated_at: now
+    };
+    if (existing && isProtectedVaultItem(existing)) {
+      entry.protected = true;
+    }
+    if (!entry.name) { setMsg($('vault-msg'), 'err', '名称不能为空'); return; }
+    if (t === 'password') {
+      entry.url = $('vf-url').value.trim();
+      entry.username = $('vf-username').value.trim();
+      entry.password = $('vf-password').value;
+    } else if (t === 'ai-memory') {
+      entry.base_url = ($('vf-base-url').value.trim() || baseUrl()).replace(/\/$/, '');
+      entry.username = $('vf-mem-user').value.trim();
+      entry.token = $('vf-token').value.trim();
+      entry.encryption_key = $('vf-enckey').value.trim();
+      if (existing && isProtectedVaultItem(existing) && existing.encryption_key && entry.encryption_key !== existing.encryption_key) {
+        if (!window.confirm('⚠️ 警告：你正在修改受保护核心记忆库条目的加密密钥！修改后将无法解密旧记忆，确定要覆盖吗？')) return;
+      }
+    } else {
+      entry.secret = $('vf-secret').value;
+    }
+    var idx = vaultPayload.items.findIndex(function (x) { return x.id === id; });
+    if (idx >= 0) vaultPayload.items[idx] = entry;
+    else vaultPayload.items.unshift(entry);
+
+    var btn = $('btn-vf-save');
+    btn.disabled = true;
+    saveVaultToCloud().then(function () {
+      show($('vault-item-form'), false);
+      setMsg($('vault-msg'), 'ok', '已加密保存到云端密码本（v' + vaultVersion + '）。');
+    }).catch(function (err) {
+      setMsg($('vault-msg'), 'err', err.message);
+    }).then(function () { btn.disabled = false; });
+  });
+
+  function renderVaultList() {
+    var box = $('vault-list');
+    if (!vaultPayload) { box.innerHTML = ''; return; }
+    var q = normText($('vault-filter').value || '').trim();
+    var allItems = vaultPayload.items || [];
+    var hasMemItem = allItems.some(function (it) { return it && it.type === 'ai-memory' && it.encryption_key; });
+    var bannerHtml = '';
+    if (!hasMemItem) {
+      if (encKeyB64) {
+        bannerHtml = '<div class="msg info" style="margin-top:0; margin-bottom:12px;">'
+          + '当前密码本里还没有【家庭记忆库核心凭据】。'
+          + '<button type="button" class="small" data-vact="attach-core-mem" style="margin-left:8px;">一键写入当前记忆库密钥与令牌（不可删）</button>'
+          + '</div>';
+      } else {
+        bannerHtml = '<div class="msg info" style="margin-top:0; margin-bottom:12px;">'
+          + '当前密码本里还没有【家庭记忆库核心凭据】。请先在上方「🔐 端到端加密」解锁你的记忆库（或用恢复码解锁），然后即可一键存入这里。'
+          + '</div>';
+      }
+    }
+    var items = allItems.filter(function (it) {
+      if (!q) return true;
+      var hay = normText([it.name, it.type, it.url, it.base_url, it.username, it.notes].join(' '));
+      return hay.indexOf(q) !== -1;
+    });
+    if (!items.length) {
+      box.innerHTML = bannerHtml + '<p class="muted">暂无匹配的密码本条目。</p>';
+      return;
+    }
+    var typeLabel = { 'ai-memory': '记忆库', password: '账号密码', secret: '密钥/笔记' };
+    box.innerHTML = bannerHtml + items.map(function (it) {
+      var isProt = isProtectedVaultItem(it);
+      var sub = [it.url || it.base_url || '', it.username || '', it.notes || ''].filter(Boolean).join(' · ');
+      var actions = '';
+      if (it.type === 'password' && it.password) {
+        actions += '<button type="button" class="small ghost" data-vact="copy-pw" data-vid="' + esc(it.id) + '">复制密码</button> ';
+      } else if (it.type === 'ai-memory') {
+        if (it.token) actions += '<button type="button" class="small ghost" data-vact="copy-token" data-vid="' + esc(it.id) + '">复制令牌</button> ';
+        if (it.encryption_key) actions += '<button type="button" class="small ghost" data-vact="use-memkey" data-vid="' + esc(it.id) + '">解锁记忆库</button> ';
+      } else if (it.secret) {
+        actions += '<button type="button" class="small ghost" data-vact="copy-secret" data-vid="' + esc(it.id) + '">复制内容</button> ';
+      }
+      actions += '<button type="button" class="small ghost" data-vact="edit" data-vid="' + esc(it.id) + '">编辑</button> ';
+      if (isProt) {
+        actions += '<span class="tag" style="color:var(--danger);font-weight:600;">🔒 不可删除</span>';
+      } else {
+        actions += '<button type="button" class="small danger" data-vact="del" data-vid="' + esc(it.id) + '">删除</button>';
+      }
+      var protNote = isProt
+        ? '<p class="mem-foot" style="margin-top:4px;color:#b45309;">⚠️ 核心凭据：保存记忆库解密密钥与接入令牌，请勿删除或清空密钥（否则其他设备与 AI 弹窗无法解密历史记忆）。</p>'
+        : '';
+      return '<article class="mem">'
+        + '<div class="mem-head"><h3><span class="kind">' + esc(typeLabel[it.type] || it.type) + '</span>'
+        + (isProt ? '<span class="kind" style="background:#fef3c7;color:#92400e;">核心凭据</span>' : '')
+        + esc(it.name) + '</h3>'
+        + '<div class="row" style="gap:6px;">' + actions + '</div></div>'
+        + (sub ? '<p class="mem-foot" style="margin-top:4px;">' + esc(sub) + '</p>' : '')
+        + protNote
+        + '</article>';
+    }).join('');
+  }
+
+  $('vault-filter').addEventListener('input', renderVaultList);
+
+  $('vault-list').addEventListener('click', function (ev) {
+    var btn = ev.target.closest('button[data-vact]');
+    if (!btn || !vaultPayload) return;
+    var act = btn.getAttribute('data-vact');
+    if (act === 'attach-core-mem') {
+      if (!encKeyB64) { setMsg($('vault-msg'), 'err', '请先解锁记忆库。'); return; }
+      btn.disabled = true;
+      api('tokens', { method: 'POST', body: { label: 'Vault 核心自动令牌' } }).then(function (tk) {
+        return tk.token;
+      }, function () {
+        return '';
+      }).then(function (tok) {
+        vaultPayload.items.unshift(buildDefaultMemoryVaultItem(me ? me.username : '', tok, encKeyB64));
+        return saveVaultToCloud();
+      }).then(function () {
+        setMsg($('vault-msg'), 'ok', '已将当前记忆库密钥与新接入令牌加密写入【家庭记忆库核心凭据】（受保护不可删除）。');
+      }).catch(function (err) {
+        setMsg($('vault-msg'), 'err', err.message);
+      }).then(function () { btn.disabled = false; });
+      return;
+    }
+    var vid = btn.getAttribute('data-vid');
+    var item = vaultPayload.items.find(function (x) { return x.id === vid; });
+    if (!item) return;
+    if (act === 'copy-pw') return copyText(item.password || '', btn);
+    if (act === 'copy-token') return copyText(item.token || '', btn);
+    if (act === 'copy-secret') return copyText(item.secret || '', btn);
+    if (act === 'use-memkey') {
+      useEncKey(item.encryption_key).then(function () {
+        setMsg($('vault-msg'), 'ok', '已用该条目的密钥解锁记忆库。');
+        refreshLatest();
+      }).catch(function (err) { setMsg($('vault-msg'), 'err', err.message); });
+      return;
+    }
+    if (act === 'edit') return openVaultForm(item);
+    if (act === 'del') {
+      if (isProtectedVaultItem(item)) {
+        setMsg($('vault-msg'), 'err', '该条目是受保护的记忆库核心凭据，不可删除。');
+        return;
+      }
+      if (!window.confirm('确定从密码本删除「' + item.name + '」吗？')) return;
+      vaultPayload.items = vaultPayload.items.filter(function (x) { return x.id !== vid; });
+      saveVaultToCloud().then(function () {
+        setMsg($('vault-msg'), 'ok', '已删除并同步到云端密码本（v' + vaultVersion + '）。');
+      }).catch(function (err) {
+        setMsg($('vault-msg'), 'err', err.message);
+      });
+    }
+  });
+
+  function loadTrustedDevices() {
+    var box = $('trusted-devices-list');
+    if (!box) return;
+    api('devices').then(function (data) {
+      var list = data.devices || [];
+      if (!list.length) {
+        box.innerHTML = '<p class="muted" style="margin:0;">暂无已信任设备（登录输入验证码时勾选「信任本机 30 天」即可添加）。</p>';
+        return;
+      }
+      box.innerHTML = '<table><thead><tr><th>设备</th><th class="hide-sm">最近使用</th><th>过期</th><th></th></tr></thead><tbody>'
+        + list.map(function (d) {
+          return '<tr>'
+            + '<td>' + esc(d.label) + '</td>'
+            + '<td class="hide-sm">' + esc((d.lastUsedAt || '').slice(0, 10)) + '</td>'
+            + '<td>' + esc((d.expiresAt || '').slice(0, 10)) + '</td>'
+            + '<td><button type="button" class="small danger" data-dev-revoke="' + esc(d.id) + '">不再信任</button></td>'
+            + '</tr>';
+        }).join('') + '</tbody></table>';
+    }).catch(function (err) {
+      if (err.status === 401) return resetAuth();
+      box.innerHTML = '<p class="muted" style="margin:0;">加载失败：' + esc(err.message) + '</p>';
+    });
+  }
+
+  $('trusted-devices-list').addEventListener('click', function (ev) {
+    var btn = ev.target.closest('button[data-dev-revoke]');
+    if (!btn) return;
+    api('devices/revoke', { method: 'POST', body: { id: btn.getAttribute('data-dev-revoke') } }).then(function () {
+      setMsg($('totp-msg'), 'ok', '已取消对该设备的信任，下次登录需重新输入 6 位验证码。');
+      loadTrustedDevices();
+    }).catch(function (err) {
+      setMsg($('totp-msg'), 'err', err.message);
+    });
+  });
+
+  $('btn-devices-revoke-all').addEventListener('click', function () {
+    if (!window.confirm('确定不再信任全部设备？取消后所有电脑和浏览器下次登录都需要重新输入 6 位验证码。')) return;
+    api('devices/revoke', { method: 'POST', body: { all: true } }).then(function () {
+      if (me) saveDeviceTrust(me.username, '');
+      setMsg($('totp-msg'), 'ok', '已取消全部已信任设备。');
+      loadTrustedDevices();
+    }).catch(function (err) {
+      setMsg($('totp-msg'), 'err', err.message);
+    });
+  });
+
+  // ---------------------------------------------------------------- TOTP 2FA
+  function updateTotpUI() {
+    $('totp-status-badge').textContent = totpEnabled ? ('已开启 · 剩余 ' + totpBackupRemaining + ' 个备用码') : '未开启';
+    show($('totp-disabled-box'), !totpEnabled);
+    show($('totp-enabled-box'), totpEnabled);
+    if (totpEnabled) {
+      $('totp-enabled-desc').textContent = '已开启两步验证（剩余 ' + totpBackupRemaining + ' 个一次性备用恢复码）。新设备登录都需要输入 6 位验证码，常用设备可勾选 30 天信任并随时在下方吊销。';
+      loadTrustedDevices();
+    }
+  }
+
+  $('btn-totp-setup').addEventListener('click', function () {
+    clearMsg($('totp-msg'));
+    var btn = $('btn-totp-setup');
+    btn.disabled = true;
+    api('totp/setup', { method: 'POST', body: {} }).then(function (data) {
+      $('totp-qr-wrap').innerHTML = data.qrSvg || '';
+      $('totp-secret-text').textContent = data.secret || '';
+      $('totp-enable-code').value = '';
+      show($('totp-setup-box'), true);
+      $('totp-enable-code').focus();
+    }).catch(function (err) {
+      if (err.status === 401) return resetAuth();
+      setMsg($('totp-msg'), 'err', err.message);
+    }).then(function () { btn.disabled = false; });
+  });
+
+  $('btn-totp-copy-secret').addEventListener('click', function () {
+    copyText($('totp-secret-text').textContent, $('btn-totp-copy-secret'));
+  });
+
+  $('btn-totp-enable').addEventListener('click', function () {
+    clearMsg($('totp-msg'));
+    var code = $('totp-enable-code').value.trim();
+    if (!code) { setMsg($('totp-msg'), 'err', '请输入 6 位验证码'); return; }
+    var btn = $('btn-totp-enable');
+    btn.disabled = true;
+    api('totp/enable', { method: 'POST', body: { code: code } }).then(function (data) {
+      totpEnabled = true;
+      var codes = data.backupCodes || [];
+      totpBackupRemaining = codes.length;
+      show($('totp-setup-box'), false);
+      $('totp-backup-codes').textContent = codes.join('\n');
+      show($('totp-backup-wrap'), codes.length > 0);
+      updateTotpUI();
+      setMsg($('totp-msg'), 'ok', '两步验证已开启！请立即复制并妥善保存下方 8 个一次性备用恢复码。');
+    }).catch(function (err) {
+      if (err.status === 401) return resetAuth();
+      setMsg($('totp-msg'), 'err', err.message);
+    }).then(function () { btn.disabled = false; });
+  });
+
+  $('totp-enable-code').addEventListener('keydown', function (ev) {
+    if (ev.key === 'Enter') { ev.preventDefault(); $('btn-totp-enable').click(); }
+  });
+
+  $('btn-totp-copy-backups').addEventListener('click', function () {
+    copyText($('totp-backup-codes').textContent, $('btn-totp-copy-backups'));
+  });
+
+  $('btn-totp-disable').addEventListener('click', function () {
+    clearMsg($('totp-msg'));
+    var pw = $('totp-disable-pw').value;
+    var code = $('totp-disable-code').value.trim();
+    if (!pw || !code) { setMsg($('totp-msg'), 'err', '请输入当前密码和 6 位验证码（或备用恢复码）'); return; }
+    var btn = $('btn-totp-disable');
+    btn.disabled = true;
+    deriveAuthSecret(me ? me.username : '', pw).then(function (zkPw) {
+      var reqBody = { password: zkPw, code: code };
+      if (userAuthScheme !== 'zk1') reqBody.legacyPassword = pw;
+      return api('totp/disable', { method: 'POST', body: reqBody });
+    }).then(function () {
+      totpEnabled = false;
+      totpBackupRemaining = 0;
+      $('totp-disable-pw').value = '';
+      $('totp-disable-code').value = '';
+      show($('totp-backup-wrap'), false);
+      updateTotpUI();
+      setMsg($('totp-msg'), 'info', '已关闭两步验证。');
+    }).catch(function (err) {
+      if (err.status === 401) return resetAuth();
+      setMsg($('totp-msg'), 'err', err.message);
+    }).then(function () { btn.disabled = false; });
+  });
+
+  // ---------------------------------------------------------------- password
+  $('btn-password').addEventListener('click', function () {
+    var current = window.prompt('当前密码：');
+    if (current === null) return;
+    var next = window.prompt('新密码（至少 8 位，只需输一遍）：');
+    if (next === null) return;
+    if (next.length < 8) { alert('新密码至少 8 位'); return; }
+    // Even if Vault is currently locked (e.g. after page refresh), try decrypting with `current` first
+    var prepareVault = (vaultPayload && vaultPassword === current)
+      ? Promise.resolve(true)
+      : (encSubtle
+          ? api('vault').then(function (vdata) {
+              hasVault = !!vdata.vault;
+              vaultVersion = vdata.version || 0;
+              vaultEnvelopeCache = vdata.vault || null;
+              if (!vdata.vault) return false;
+              return decryptVaultEnvelope(current, vdata.vault).then(function (payload) {
+                vaultPayload = payload;
+                vaultPassword = current;
+                return true;
+              }, function () { return false; });
+            }, function () { return false; })
+          : Promise.resolve(false));
+
+    prepareVault.then(function (canSyncVault) {
+      var uname = me ? me.username : '';
+      return Promise.all([deriveAuthSecret(uname, current), deriveAuthSecret(uname, next)]).then(function (pair) {
+        var pwBody = { currentPassword: pair[0], newPassword: pair[1], authScheme: 'zk1' };
+        if (userAuthScheme !== 'zk1') pwBody.legacyCurrentPassword = current;
+        return api('password', { method: 'POST', body: pwBody });
+      }).then(function (data) {
+        saveToken(data.token);
+        userAuthScheme = data.authScheme || 'zk1';
+        sessionLoginPassword = next;
+        if (canSyncVault && vaultPayload) {
+          vaultPassword = next;
+          return refreshVaultCoreTokenIfNeeded(true).then(function () {
+            return saveVaultToCloud();
+          }).then(function () {
+            updateVaultUI();
+            alert('登录密码、云端密码本主密码及核心接入令牌已全部同步更新（零知识 zk1 认证）！其它设备上的登录与信任状态已失效。');
+          });
+        }
+        alert('登录密码已修改（零知识 zk1 认证，其它设备登录已失效）。如云端密码本使用了不同主密码，请前往「密码本」用旧主密码解锁后点击「一键同步为登录密码」。');
+      });
+    }).catch(function (err) {
+      alert(err.message);
+    });
+  });
+
+  // ---------------------------------------------------------------- admin
+  function loadUsers() {
+    if (!me || !me.isAdmin) return;
+    clearMsg($('admin-msg'));
+    api('admin/users').then(function (data) {
+      var rows = data.users.map(function (u) {
+        return '<tr>'
+          + '<td>' + esc(u.username) + (u.isAdmin ? ' <span class="kind">管理员</span>' : '') + '</td>'
+          + '<td>' + (u.disabled ? '已停用' : '正常') + '</td>'
+          + '<td>' + (u.entries == null ? '—' : u.entries) + '</td>'
+          + '<td class="hide-sm">' + esc((u.createdAt || '').slice(0, 10)) + '</td>'
+          + '<td>' + (u.username === me.username ? '' :
+              '<button type="button" class="small ghost" data-act="' + (u.disabled ? 'enable' : 'disable') + '" data-user="' + esc(u.username) + '">'
+              + (u.disabled ? '启用' : '停用') + '</button> '
+              + '<button type="button" class="small ghost" data-act="reset-password" data-user="' + esc(u.username) + '">重置密码</button> '
+              + '<button type="button" class="small ghost" data-act="reset-totp" data-user="' + esc(u.username) + '">重置 2FA</button>') + '</td>'
+          + '</tr>';
+      }).join('');
+      $('admin-table').innerHTML = '<table><thead><tr><th>用户</th><th>状态</th><th>记忆数</th><th class="hide-sm">注册</th><th></th></tr></thead><tbody>'
+        + rows + '</tbody></table>';
+    }).catch(function (err) {
+      if (err.status === 401) return resetAuth();
+      setMsg($('admin-msg'), 'err', err.message);
+    });
+  }
+
+  $('btn-admin-refresh').addEventListener('click', loadUsers);
+
+  $('admin-table').addEventListener('click', function (ev) {
+    var button = ev.target.closest('button[data-act]');
+    if (!button) return;
+    var action = button.getAttribute('data-act');
+    var username = button.getAttribute('data-user');
+    var body = { action: action, username: username };
+    var sendAdminReq = Promise.resolve(body);
+    if (action === 'reset-password') {
+      var pw = window.prompt('为 ' + username + ' 设置新密码（至少 8 位）：');
+      if (pw === null) return;
+      if (pw.length < 8) { alert('密码至少 8 位'); return; }
+      sendAdminReq = deriveAuthSecret(username, pw).then(function (zkPw) {
+        return { action: action, username: username, password: zkPw, authScheme: 'zk1' };
+      });
+    }
+    if (action === 'reset-totp' && !window.confirm('确定清空 ' + username + ' 的两步验证（2FA）绑定吗？')) return;
+    sendAdminReq.then(function (reqBody) {
+      return api('admin/users', { method: 'POST', body: reqBody });
+    }).then(function () {
+      setMsg($('admin-msg'), 'ok', '已' + (action === 'disable' ? '停用' : action === 'enable' ? '启用' : action === 'reset-totp' ? '重置 2FA' : '重置密码') + '：' + username);
+      loadUsers();
+    }).catch(function (err) {
+      setMsg($('admin-msg'), 'err', err.message);
+    });
+  });
+
+  // ---------------------------------------------------------------- tokens
+  function copyText(text, button) {
+    function ok() {
+      var old = button.textContent;
+      button.textContent = '已复制';
+      setTimeout(function () { button.textContent = old; }, 1200);
+    }
+    function fallback() {
+      var area = document.createElement('textarea');
+      area.value = text;
+      area.style.position = 'fixed';
+      area.style.opacity = '0';
+      document.body.appendChild(area);
+      area.select();
+      try { document.execCommand('copy'); ok(); } catch (e) { alert('复制失败，请手动选择文本'); }
+      document.body.removeChild(area);
+    }
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(ok, fallback);
+    } else {
+      fallback();
+    }
+  }
+
+  var LAST_TOKEN_KEY = 'memoryhub_last_token';
+
+  function clearNewTokenDisplay() {
+    try { sessionStorage.removeItem(LAST_TOKEN_KEY); } catch (e) { /* ignore */ }
+    $('new-token').textContent = '';
+    show($('new-token-wrap'), false);
+  }
+
+  function showNewToken() {
+    var pending = null;
+    try {
+      var raw = sessionStorage.getItem(LAST_TOKEN_KEY);
+      if (raw) pending = JSON.parse(raw);
+    } catch (e) { pending = null; }
+    if (pending && pending.token) {
+      $('new-token').textContent = pending.token;
+      show($('new-token-wrap'), true);
+    } else {
+      show($('new-token-wrap'), false);
+    }
+  }
+
+  function loadTokens() {
+    showNewToken();
+    api('tokens').then(function (data) {
+      $('token-days').textContent = data.tokenDays || 180;
+      var rows = (data.tokens || []).map(function (t) {
+        return '<tr>'
+          + '<td>' + esc(t.label) + '</td>'
+          + '<td class="hide-sm">' + esc((t.createdAt || '').slice(0, 10)) + '</td>'
+          + '<td>' + esc((t.expiresAt || '').slice(0, 10)) + '</td>'
+          + '<td><button type="button" class="small danger" data-revoke="' + esc(t.id) + '">吊销</button></td>'
+          + '</tr>';
+      }).join('');
+      $('token-list').innerHTML = rows
+        ? '<table><thead><tr><th>名称</th><th class="hide-sm">创建</th><th>过期</th><th></th></tr></thead><tbody>' + rows + '</tbody></table>'
+        : '<p class="muted" style="margin:0;">还没有接入令牌。</p>';
+    }).catch(function (err) {
+      if (err.status === 401) return resetAuth();
+      setMsg($('token-msg'), 'err', err.message);
+    });
+  }
+
+  $('btn-token-create').addEventListener('click', function () {
+    clearMsg($('token-msg'));
+    var label = $('token-label').value.trim();
+    var button = $('btn-token-create');
+    button.disabled = true;
+    api('tokens', { method: 'POST', body: { label: label } }).then(function (data) {
+      try {
+        sessionStorage.setItem(LAST_TOKEN_KEY, JSON.stringify({ token: data.token, label: data.label }));
+      } catch (e) { /* ignore */ }
+      showNewToken();
+      $('token-label').value = '';
+      setMsg($('token-msg'), 'ok', '已生成令牌，请马上复制保存；令牌原文无法再次从服务器取回。');
+      loadTokens();
+    }).catch(function (err) {
+      if (err.status === 401) return resetAuth();
+      setMsg($('token-msg'), 'err', err.message);
+    }).then(function () { button.disabled = false; });
+  });
+
+  $('btn-new-token-copy').addEventListener('click', function () {
+    copyText($('new-token').textContent, $('btn-new-token-copy'));
+  });
+
+  $('btn-new-token-clear').addEventListener('click', function () {
+    clearNewTokenDisplay();
+    setMsg($('token-msg'), 'ok', '已清除新令牌的临时显示。');
+  });
+
+  $('token-list').addEventListener('click', function (ev) {
+    var button = ev.target.closest('button[data-revoke]');
+    if (!button) return;
+    if (!window.confirm('确定吊销这个接入令牌？使用它的 AI 将无法再访问。')) return;
+    api('tokens/revoke', { method: 'POST', body: { id: button.getAttribute('data-revoke') } }).then(function () {
+      setMsg($('token-msg'), 'ok', '已吊销。');
+      loadTokens();
+    }).catch(function (err) {
+      if (err.status === 401) return resetAuth();
+      setMsg($('token-msg'), 'err', err.message);
+    });
+  });
+
+  // ---------------------------------------------------------------- boot
+  var b = baseUrl();
+  $('base-url').textContent = b;
+  $('base-url-2').textContent = b;
+  $('url-guide').textContent = b + 'guide';
+  $('url-llms').textContent = b + 'llms.txt';
+  $('url-guidemd').textContent = b + 'guide.md';
+  $('url-zip').textContent = b + 'downloads/ai-memory-skill.zip';
+  var wantHome = /[?&]home=1\b/.test(location.search);
+  if (token) {
+    api('me').then(function (data) {
+      me = data.user;
+      entryCount = (data.stats && data.stats.entries) || 0;
+      hasRecovery = !!(data.stats && data.stats.hasRecovery);
+      hasVault = !!(data.stats && data.stats.hasVault);
+      vaultVersion = (data.stats && data.stats.vaultVersion) || 0;
+      totpEnabled = !!(data.stats && data.stats.totpEnabled);
+      totpBackupRemaining = (data.stats && data.stats.totpBackupRemaining) || 0;
+      userAuthScheme = (data.stats && data.stats.authScheme) || 'legacy';
+      $('who').textContent = me.username + (me.isAdmin ? '（管理员）' : '');
+      renderPluginConfig();
+      updateTotpUI();
+      show($('tab-admin'), me.isAdmin);
+      updateVaultUI();
+      showView('app');
+      initEncKey().then(function () { refreshLatest(); });
+    }).catch(function () {
+      resetAuth();
+    });
+  } else {
+    setAuthMode('login');
+    showView('auth');
+  }
+})();
+</script>
+</body>
+</html>

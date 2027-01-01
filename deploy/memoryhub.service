@@ -1,0 +1,28 @@
+[Unit]
+Description=memory-hub (multi-user long-term memory service)
+After=network.target
+
+[Service]
+Type=simple
+User=memoryhub
+Group=memoryhub
+Environment=MEMORY_HUB_DATA=/srv/memory-hub
+Environment=MEMORY_HUB_HOST=127.0.0.1
+Environment=MEMORY_HUB_PORT=3190
+Environment=PYTHONUNBUFFERED=1
+ExecStart=/usr/bin/python3 /opt/memory-hub/server.py serve
+Restart=always
+RestartSec=3
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/srv/memory-hub
+ProtectKernelTunables=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+LockPersonality=true
+MemoryMax=512M
+
+[Install]
+WantedBy=multi-user.target

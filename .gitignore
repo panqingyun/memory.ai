@@ -1,0 +1,22 @@
+# Build & runtime artifacts
+__pycache__/
+*.py[cod]
+node_modules/
+bin/
+obj/
+*.log
+*.bak-*
+backup-*/
+
+# Secrets & runtime databases (never commit)
+.env
+.env.*
+key.txt
+recovery.txt
+session.json
+binding.json
+*.pem
+*.key
+*.db
+*.sqlite
+*.sqlite3*

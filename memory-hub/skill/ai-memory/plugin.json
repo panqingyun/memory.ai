@@ -1,0 +1,12 @@
+{
+  "name": "ai-memory",
+  "displayName": "AI Memory",
+  "description": "End-to-end encrypted personal memory library & cloud vault (memory.net.ai/memory) powered by a single shared local zero-disk Broker and unlock popup.",
+  "version": "2.6.0",
+  "homepage": "https://memory.net.ai/",
+  "suggestedPrompts": [
+    "查看我的 memory.net.ai 家庭记忆库状态",
+    "从家庭记忆库读取最近 5 条记忆",
+    "在家庭记忆库中搜索关键词并总结相关内容"
+  ]
+}
