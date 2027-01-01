@@ -570,7 +570,7 @@ def detect_legacy_ai_memory(config_dir: Optional[Path] = None) -> Optional[Dict[
             return None
         validate_encryption_key(key_b64)
         return build_memory_item(
-            name="家庭记忆库 (memory.net.ai)",
+            name="AI 记忆库 (memory.net.ai)",
             base_url=base_url,
             token=token,
             encryption_key=key_b64,

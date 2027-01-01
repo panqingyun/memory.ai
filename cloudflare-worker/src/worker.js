@@ -1,7 +1,7 @@
 /**
  * Main Cloudflare Worker entrypoint for https://memory.net.ai
  * - / and /guide/           -> Trilingual AI Memory landing & architecture guide
- * - /memory/                -> Zero-knowledge E2EE Memory Hub Web App (v2.6.0)
+ * - /memory/                -> Zero-knowledge E2EE Memory Hub Web App (v2.7.0)
  * - /memory/api/*           -> Full Cloudflare D1 backend API
  * - /memory/guide, /downloads/* -> Markdown guide & AI skill zip
  */

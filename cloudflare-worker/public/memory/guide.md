@@ -1,6 +1,6 @@
 ---
 service: ai-memory
-version: 2.6.0
+version: 2.7.0
 base_url: https://memory.net.ai/memory
 download_package: https://memory.net.ai/memory/downloads/ai-memory-skill.zip
 auth_model: zk1 zero-knowledge pre-hash + shared-cloud-vault-broker + optional TOTP 2FA
@@ -59,7 +59,7 @@ encryption: end-to-end (client-side AES-256-GCM; server stores ciphertext only)
 | `ai_memory_status` | `{}` | 查看账号、记忆总数、云端密码本版本、2FA/恢复码、会话缓存及只读版本更新提示 |
 | `ai_memory_latest` | `{limit?: 1..50, compact?: bool}` | 拉取并本机解密最近有效记忆（默认 `8`；`compact=true` 仅返回高密度结构化字段省 Token） |
 | `ai_memory_search` | `{query, limit?: 1..50, project?, history?: bool, compact?: bool}` | 拉取密文、本机解密并按相关性检索（`topic/summary/entities/facts/rules` 及 `snapshot` 加权） |
-| `ai_memory_remember` | `{topic, kind, summary?, facts?, rules?, entities?, body?, tags?, projects?, sources?, supersedes?}` | 本机加密后追加高密度结构化记录（需用户明确授权写入） |
+| `ai_memory_remember` | `{topic, kind, summary?, facts?, rules?, entities?, body?, tags?, projects?, sources?, supersedes?, force?}` | 本机加密后追加高密度结构化记录（未传 `supersedes`/`force` 时自动查重，命中相似条目会返回 `candidates` 暂停写入；需用户明确授权） |
 | `ai_memory_lock` | `{}` | 立即清空本机共享 Broker 内存中的会话缓存 |
 
 ### 高密度写入规范（所有 AI 必须遵守）
@@ -89,9 +89,10 @@ encryption: end-to-end (client-side AES-256-GCM; server stores ciphertext only)
 | GET | `/api/me` | 是 | `{user, stats:{entries, hasRecovery, hasVault, vaultVersion, totpEnabled, totpBackupRemaining}}` |
 | GET | `/api/vault` | 是 | `{vault: ai-vault-v1 \| null, version, updatedAt}` |
 | PUT/POST | `/api/vault` | 是 | `{envelope, expectedVersion?}` -> `200 {ok, version, updatedAt}`（版本冲突返回 `409`） |
-| GET | `/api/latest?n=8` | 是 | `{items:[...]}`（密文条目） |
-| GET | `/api/entries?limit=500&offset=0&history=0` | 是 | `{items, total, limit, offset}`（密文条目分页） |
-| POST | `/api/remember` | 是 | `{id:"<uuid-v4>", enc:{v:1,alg:"AES-256-GCM",nonce,ct}, supersedes?}` -> `{id, hash, warning?}` |
+| GET | `/api/latest?n=8` | 是 | `{items:[...], latestSeq}`（密文条目） |
+| GET | `/api/entries?limit=500&offset=0&history=0` | 是 | `{items, total, latestSeq, limit, offset}`（密文条目分页） |
+| GET | `/api/entries?after_seq=0&limit=500&history=1` | 是 | `{items, afterSeq, nextSeq, latestSeq, hasMore, limit}`（v2.7+ 按 `seq` 增量同步） |
+| POST | `/api/remember` | 是 | `{id:"<uuid-v4>", enc:{v:1,alg:"AES-256-GCM",nonce,ct}, supersedes?}` -> `{id, seq, hash, warning?}` |
 | GET/POST | `/api/tokens` | 是 | 列出或签发 180 天接入令牌 `{label}`；吊销：`POST /api/tokens/revoke` `{id}` |
 | POST | `/api/totp/setup` | 是 | `{secret, otpauthUri, qrSvg}` |
 | POST | `/api/totp/enable` | 是 | `{code}` -> `{ok, totpEnabled, backupCodes:[...]}`（8 个一次性备用码） |

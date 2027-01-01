@@ -180,7 +180,7 @@ class AddItemDialog(tk.Toplevel):
         frm.grid(sticky="nsew")
 
         ttk.Label(frm, text="条目名称：").grid(row=0, column=0, sticky="w", pady=4)
-        self.name_var = tk.StringVar(value="家庭记忆库核心凭据 (memory.net.ai)")
+        self.name_var = tk.StringVar(value="AI 记忆库核心凭据 (memory.net.ai)")
         ttk.Entry(frm, textvariable=self.name_var, width=42).grid(row=0, column=1, pady=4)
 
         ttk.Label(frm, text="服务地址：").grid(row=1, column=0, sticky="w", pady=4)
@@ -829,7 +829,7 @@ class CloudVaultApp:
             except Exception:
                 pass
             core_item = vs.build_memory_item(
-                name="家庭记忆库核心凭据 (memory.net.ai)",
+                name="AI 记忆库核心凭据 (memory.net.ai)",
                 base_url=self.base_url,
                 token=tok,
                 encryption_key=self._legacy_item["encryption_key"],
@@ -876,7 +876,7 @@ class CloudVaultApp:
         if target.get("protected"):
             messagebox.showwarning(
                 "不可删除",
-                "该条目是受保护的【家庭记忆库核心凭据】，不可删除。\n删除后其他设备和 AI 弹窗将无法解密历史记忆。",
+                "该条目是受保护的【AI 记忆库核心凭据】，不可删除。\n删除后其他设备和 AI 弹窗将无法解密历史记忆。",
                 parent=self.root,
             )
             return

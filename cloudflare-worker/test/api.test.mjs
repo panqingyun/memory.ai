@@ -130,7 +130,7 @@ async function main() {
   const health = await req(env, "/memory/api/health");
   assert.equal(health.status, 200);
   assert.equal(health.json.ok, true);
-  assert.equal(health.json.version, "2.6.0");
+  assert.equal(health.json.version, "2.7.0");
 
   // 3. Register with zk1 + initial vault + accessToken
   const zkSecret = "zk1$" + b64(32);
@@ -162,6 +162,7 @@ async function main() {
   const rem1 = await req(env, "/memory/api/remember", { method: "POST", token, body: { id: id1, enc: enc1 } });
   assert.equal(rem1.status, 200);
   assert.equal(rem1.json.id, id1);
+  assert.ok(Number.isInteger(rem1.json.seq) && rem1.json.seq >= 1);
   assert.equal(rem1.json.hash.length, 64);
 
   const id2 = crypto.randomUUID();
@@ -171,6 +172,7 @@ async function main() {
     body: { id: id2, enc: { v: 1, alg: "AES-256-GCM", nonce: b64(12), ct: b64(48) }, supersedes: id1 },
   });
   assert.equal(rem2.status, 200);
+  assert.ok(rem2.json.seq > rem1.json.seq);
 
   // Duplicate supersedes must fail
   const id3 = crypto.randomUUID();
@@ -181,13 +183,45 @@ async function main() {
   });
   assert.equal(dupSup.status, 400);
 
-  // Latest & entries (history=0 vs 1)
+  // Latest & entries (history=0 vs 1 + v2.7 after_seq incremental sync)
   const latest = await req(env, "/memory/api/latest?n=8", { token });
   assert.equal(latest.json.items.length, 1);
   assert.equal(latest.json.items[0].id, id2);
+  assert.equal(latest.json.latestSeq, rem2.json.seq);
 
   const allHist = await req(env, "/memory/api/entries?history=1", { token });
   assert.equal(allHist.json.total, 2);
+  assert.equal(allHist.json.latestSeq, rem2.json.seq);
+
+  const incPage1 = await req(env, "/memory/api/entries?after_seq=0&limit=1&history=1", { token });
+  assert.equal(incPage1.status, 200);
+  assert.equal(incPage1.json.afterSeq, 0);
+  assert.equal(incPage1.json.items.length, 1);
+  assert.equal(incPage1.json.items[0].id, id1);
+  assert.equal(incPage1.json.items[0].superseded_by, id2);
+  assert.equal(incPage1.json.hasMore, true);
+  assert.equal(incPage1.json.nextSeq, rem1.json.seq);
+  assert.equal(incPage1.json.latestSeq, rem2.json.seq);
+
+  const incPage2 = await req(env, `/memory/api/entries?after_seq=${incPage1.json.nextSeq}&limit=10&history=1`, { token });
+  assert.equal(incPage2.status, 200);
+  assert.equal(incPage2.json.items.length, 1);
+  assert.equal(incPage2.json.items[0].id, id2);
+  assert.equal(incPage2.json.hasMore, false);
+  assert.equal(incPage2.json.nextSeq, rem2.json.seq);
+
+  const incEmpty = await req(env, `/memory/api/entries?after_seq=${rem2.json.seq}&limit=10&history=1`, { token });
+  assert.equal(incEmpty.status, 200);
+  assert.equal(incEmpty.json.items.length, 0);
+  assert.equal(incEmpty.json.hasMore, false);
+
+  const incActiveOnly = await req(env, "/memory/api/entries?after_seq=0&limit=10&history=0", { token });
+  assert.equal(incActiveOnly.status, 200);
+  assert.equal(incActiveOnly.json.items.length, 1);
+  assert.equal(incActiveOnly.json.items[0].id, id2);
+
+  const incBad = await req(env, "/memory/api/entries?after_seq=-1", { token });
+  assert.equal(incBad.status, 400);
 
   // 5. Vault optimistic locking
   const vGet = await req(env, "/memory/api/vault", { token });
@@ -294,7 +328,7 @@ async function main() {
   const newCheck = await req(env, "/memory/api/me", { token: pwChg.json.token });
   assert.equal(newCheck.status, 200);
 
-  console.log("ALL 9 E2E TEST SUITES PASSED (0 failures)");
+  console.log("ALL 10 E2E TEST SUITES PASSED (0 failures)");
 }
 
 main().catch((err) => {

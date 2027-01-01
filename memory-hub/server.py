@@ -36,7 +36,7 @@ from urllib.parse import parse_qs, quote, urlparse
 import encstore
 import totp_qr
 
-VERSION = "2.6.0"
+VERSION = "2.7.0"
 HERE = Path(__file__).resolve().parent
 TOOLS_DIR = HERE / "tools"
 MEMORY_TOOL = TOOLS_DIR / "memory.py"
@@ -908,10 +908,32 @@ class Handler(BaseHTTPRequestHandler):
             user = self._require_user(con)
             try:
                 limit = int(query.get("limit", ["200"])[0])
+            except ValueError:
+                raise ApiError(400, "limit 必须是整数")
+            history_raw = query.get("history")
+            after_raw = query.get("after_seq", [None])[0]
+            if after_raw is not None and str(after_raw).strip() != "":
+                try:
+                    after_seq = int(after_raw)
+                except ValueError:
+                    raise ApiError(400, "after_seq 必须是非负整数")
+                if after_seq < 0:
+                    raise ApiError(400, "after_seq 必须是非负整数")
+                history = True if not history_raw else history_raw[0].lower() in ("1", "true", "yes")
+                return self._json(
+                    200,
+                    encstore.entries(
+                        user_dir(user["username"]),
+                        limit=limit,
+                        history=history,
+                        after_seq=after_seq,
+                    ),
+                )
+            try:
                 offset = int(query.get("offset", ["0"])[0])
             except ValueError:
                 raise ApiError(400, "limit/offset 必须是整数")
-            history = query.get("history", ["0"])[0].lower() in ("1", "true", "yes")
+            history = (history_raw[0] if history_raw else "0").lower() in ("1", "true", "yes")
             return self._json(
                 200, encstore.entries(user_dir(user["username"]), limit=limit, offset=offset, history=history)
             )

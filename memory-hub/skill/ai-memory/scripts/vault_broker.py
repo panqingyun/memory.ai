@@ -15,9 +15,12 @@ from __future__ import annotations
 import argparse
 import base64
 import contextlib
+import hashlib
+import hmac
 import io
 import json
 import os
+import secrets
 import subprocess
 import sys
 import tempfile
@@ -25,7 +28,7 @@ import threading
 import time
 import uuid
 import zipfile
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
@@ -39,11 +42,12 @@ if str(SCRIPT_DIR) not in sys.path:
 import memory_cli as mc  # noqa: E402
 import vault_store as vs  # noqa: E402
 
-BROKER_VERSION = "2.6.0"
+BROKER_VERSION = "2.7.0"
 DEFAULT_HOST = "127.0.0.1"
 DEFAULT_PORT = int(os.environ.get("AI_VAULT_BROKER_PORT", "19420"))
 CLIENT_HEADER = "X-AI-Memory-Client"
 CLIENT_HEADER_VALUE = "mcp-v2"
+TOKEN_HEADER = "X-AI-Memory-Token"
 UI_TIMEOUT_SECONDS = 300
 MAX_BODY = 512_000
 ALLOWED_UPDATE_SCRIPTS = {
@@ -55,6 +59,81 @@ ALLOWED_UPDATE_SCRIPTS = {
     "memory_cli.py",
     "memory_agent.py",
 }
+
+
+def broker_token_path(port: int) -> Path:
+    override = os.environ.get("AI_VAULT_TOKEN_FILE", "").strip()
+    if override:
+        return Path(override)
+    if sys.platform == "win32":
+        base = Path(os.environ.get("LOCALAPPDATA") or (Path.home() / "AppData" / "Local")) / "ai-memory"
+    else:
+        base = Path(os.environ.get("XDG_RUNTIME_DIR") or (Path.home() / ".config")) / "ai-memory"
+    return base / f".broker-token-{port}"
+
+
+def _restrict_file_permissions(path: Path) -> None:
+    if sys.platform == "win32":
+        user = os.environ.get("USERNAME") or ""
+        if not user:
+            return
+        try:
+            subprocess.run(
+                ["icacls", str(path), "/inheritance:r", "/grant:r", f"{user}:(R,W)"],
+                capture_output=True,
+                timeout=5,
+                creationflags=0x08000000,
+            )
+        except Exception:
+            pass
+    else:
+        try:
+            os.chmod(path.parent, 0o700)
+        except OSError:
+            pass
+        try:
+            os.chmod(path, 0o600)
+        except OSError:
+            pass
+
+
+def write_broker_token(port: int, token: str) -> Path:
+    path = broker_token_path(port)
+    _atomic_write_bytes(path, (token + "\n").encode("ascii"))
+    _restrict_file_permissions(path)
+    return path
+
+
+def read_broker_token(port: int) -> str:
+    path = broker_token_path(port)
+    try:
+        return path.read_text(encoding="ascii").strip()
+    except OSError:
+        return ""
+
+
+def remove_broker_token(port: int, expected_token: str) -> None:
+    path = broker_token_path(port)
+    try:
+        if path.is_file():
+            cur = path.read_text(encoding="ascii").strip()
+            if not expected_token or hmac.compare_digest(cur, expected_token):
+                path.unlink(missing_ok=True)
+    except OSError:
+        pass
+
+
+def build_broker_headers(port: int, *, include_json: bool = False) -> Dict[str, str]:
+    headers = {
+        "Accept": "application/json",
+        CLIENT_HEADER: CLIENT_HEADER_VALUE,
+    }
+    if include_json:
+        headers["Content-Type"] = "application/json"
+    tok = read_broker_token(port)
+    if tok:
+        headers[TOKEN_HEADER] = tok
+    return headers
 
 
 def parse_semver(ver: str) -> Tuple[int, ...]:
@@ -117,7 +196,7 @@ def _request_broker_shutdown(port: int) -> bool:
     req = urlreq.Request(
         f"http://{DEFAULT_HOST}:{port}/rpc/shutdown",
         data=b"{}",
-        headers={"Content-Type": "application/json", "Accept": "application/json", CLIENT_HEADER: CLIENT_HEADER_VALUE},
+        headers=build_broker_headers(port, include_json=True),
         method="POST",
     )
     try:
@@ -259,9 +338,23 @@ class CachedSession:
     unlocked_by: str
 
 
+@dataclass
+class EntryCache:
+    cache_key: Tuple[str, str, str]
+    entries_by_id: Dict[str, Dict[str, Any]] = field(default_factory=dict)
+    last_seq: int = 0
+    last_sync_at: float = 0.0
+
+
 _STATE_LOCK = threading.Lock()
 _UNLOCK_LOCK = threading.Lock()
 _SESSION_CACHE: Optional[CachedSession] = None
+_ENTRY_CACHE: Optional[EntryCache] = None
+
+
+def _creds_cache_key(creds: AuthorizedCreds) -> Tuple[str, str, str]:
+    key_fp = hashlib.sha256(creds.key_bytes).hexdigest()[:16]
+    return (creds.base_url, creds.item_id, key_fp)
 
 
 def _clamp_int(value: Any, default: int, lo: int, hi: int) -> int:
@@ -285,20 +378,23 @@ def _str_list(value: Any) -> List[str]:
 
 
 def clear_session_cache() -> bool:
-    global _SESSION_CACHE
+    global _SESSION_CACHE, _ENTRY_CACHE
     with _STATE_LOCK:
         was_unlocked = _SESSION_CACHE is not None and time.monotonic() < _SESSION_CACHE.expires_at
         _SESSION_CACHE = None
+        _ENTRY_CACHE = None
         return was_unlocked
 
 
 def _get_valid_cache(is_write: bool) -> Optional[CachedSession]:
-    global _SESSION_CACHE
+    global _SESSION_CACHE, _ENTRY_CACHE
     with _STATE_LOCK:
         if _SESSION_CACHE is None:
+            _ENTRY_CACHE = None
             return None
         if time.monotonic() >= _SESSION_CACHE.expires_at:
             _SESSION_CACHE = None
+            _ENTRY_CACHE = None
             return None
         if is_write and not _SESSION_CACHE.allow_write:
             return None
@@ -306,18 +402,89 @@ def _get_valid_cache(is_write: bool) -> Optional[CachedSession]:
 
 
 def _cache_health() -> Dict[str, Any]:
-    global _SESSION_CACHE
+    global _SESSION_CACHE, _ENTRY_CACHE
     with _STATE_LOCK:
         if _SESSION_CACHE is None or time.monotonic() >= _SESSION_CACHE.expires_at:
             _SESSION_CACHE = None
-            return {"unlocked": False, "remainingSeconds": 0, "allowWrite": False, "vaultItem": None}
+            _ENTRY_CACHE = None
+            return {"unlocked": False, "remainingSeconds": 0, "allowWrite": False, "vaultItem": None, "cachedEntries": 0, "lastSyncSeq": 0}
         rem = max(0, int(_SESSION_CACHE.expires_at - time.monotonic()))
+        cached_cnt = len(_ENTRY_CACHE.entries_by_id) if _ENTRY_CACHE is not None else 0
+        last_seq = _ENTRY_CACHE.last_seq if _ENTRY_CACHE is not None else 0
         return {
             "unlocked": True,
             "remainingSeconds": rem,
             "allowWrite": _SESSION_CACHE.allow_write,
             "vaultItem": _SESSION_CACHE.creds.item_name,
+            "cachedEntries": cached_cnt,
+            "lastSyncSeq": last_seq,
         }
+
+
+def _sync_entries(creds: AuthorizedCreds, *, persist_cache: bool) -> Tuple[List[Dict[str, Any]], Dict[str, Any]]:
+    """Incrementally sync and decrypt entries using after_seq; cache in memory only while unlocked."""
+    global _ENTRY_CACHE
+    key = _creds_cache_key(creds)
+    existing_map: Dict[str, Dict[str, Any]] = {}
+    cursor = 0
+    if persist_cache:
+        with _STATE_LOCK:
+            if _ENTRY_CACHE is not None and _ENTRY_CACHE.cache_key == key:
+                existing_map = {eid: dict(item) for eid, item in _ENTRY_CACHE.entries_by_id.items()}
+                cursor = _ENTRY_CACHE.last_seq
+
+    sync_res = mc.fetch_entries_incremental(creds.token, creds.base_url, after_seq=cursor, history=True)
+    raw_items = sync_res["items"]
+    incremental = bool(sync_res["incremental"])
+    latest_seq = int(sync_res["latestSeq"])
+
+    if not incremental:
+        existing_map = {}
+
+    decrypted_new = 0
+    for raw in raw_items:
+        eid = str(raw.get("id") or "")
+        if not eid:
+            continue
+        if incremental and eid in existing_map:
+            continue
+        dec = _decrypt_memory_item(creds.key_bytes, raw)
+        existing_map[eid] = dec
+        decrypted_new += 1
+
+    # Recompute superseded_by links across the full local map so older cached entries stay accurate
+    for item in existing_map.values():
+        item["superseded_by"] = None
+    for item in existing_map.values():
+        sup = item.get("supersedes")
+        if sup and sup in existing_map:
+            existing_map[sup]["superseded_by"] = item.get("id")
+
+    all_sorted = sorted(existing_map.values(), key=lambda it: (int(it.get("seq") or 0), str(it.get("id") or "")))
+    if all_sorted:
+        latest_seq = max(latest_seq, int(all_sorted[-1].get("seq") or 0))
+
+    if persist_cache:
+        with _STATE_LOCK:
+            if _SESSION_CACHE is not None and time.monotonic() < _SESSION_CACHE.expires_at:
+                _ENTRY_CACHE = EntryCache(
+                    cache_key=key,
+                    entries_by_id=existing_map,
+                    last_seq=latest_seq,
+                    last_sync_at=time.monotonic(),
+                )
+    else:
+        with _STATE_LOCK:
+            if _SESSION_CACHE is None:
+                _ENTRY_CACHE = None
+
+    meta = {
+        "incremental": incremental,
+        "syncedNew": decrypted_new,
+        "cachedEntries": len(existing_map),
+        "lastSyncSeq": latest_seq,
+    }
+    return [dict(it) for it in all_sorted], meta
 
 
 def _invoke_vault_ui(request_ctx: Dict[str, Any]) -> Dict[str, Any]:
@@ -488,7 +655,7 @@ def execute_rpc(action: str, params: Dict[str, Any]) -> Tuple[int, Dict[str, Any
                 creds, is_cached, rem, allow_write = _acquire_credentials(
                     client_name=client_name,
                     action="status",
-                    action_label="查看家庭记忆库状态",
+                    action_label="查看 AI 记忆库状态",
                     detail="读取账号信息与记忆条目数（只读）",
                     is_write=False,
                     base_url_hint=base_hint,
@@ -500,9 +667,11 @@ def execute_rpc(action: str, params: Dict[str, Any]) -> Tuple[int, Dict[str, Any
                 user = payload.get("user") or {}
                 stats = payload.get("stats") or {}
                 ver_info = check_remote_version(creds.base_url, timeout=2.5)
+                ch = _cache_health()
                 data = {
                     "ok": True,
                     "authMode": "shared-cloud-vault-broker",
+                    "authHardened": True,
                     "client": client_name,
                     "localVersion": BROKER_VERSION,
                     "serverVersion": ver_info.get("serverVersion"),
@@ -510,6 +679,8 @@ def execute_rpc(action: str, params: Dict[str, Any]) -> Tuple[int, Dict[str, Any
                     "vaultItem": creds.item_name,
                     "sessionCached": is_cached,
                     "cacheRemainingSeconds": rem,
+                    "cachedEntries": ch.get("cachedEntries", 0),
+                    "lastSyncSeq": ch.get("lastSyncSeq", 0),
                     "allowWrite": allow_write,
                     "base": creds.base_url,
                     "username": user.get("username"),
@@ -528,7 +699,7 @@ def execute_rpc(action: str, params: Dict[str, Any]) -> Tuple[int, Dict[str, Any
             elif action == "latest":
                 limit = _clamp_int(params.get("limit"), 8, 1, 50)
                 compact = bool(params.get("compact", False))
-                creds, _, _, _ = _acquire_credentials(
+                creds, is_cached, _, _ = _acquire_credentials(
                     client_name=client_name,
                     action="latest",
                     action_label="读取最近记忆",
@@ -537,10 +708,16 @@ def execute_rpc(action: str, params: Dict[str, Any]) -> Tuple[int, Dict[str, Any
                     base_url_hint=base_hint,
                     username_hint=user_hint,
                 )
-                code, payload = mc.http(creds.base_url, "GET", f"/api/latest?n={limit}", token=creds.token)
-                if code != 200:
-                    mc.fail(code, payload)
-                items = [_decrypt_memory_item(creds.key_bytes, item) for item in (payload.get("items") or [])]
+                if is_cached:
+                    all_items, sync_meta = _sync_entries(creds, persist_cache=True)
+                    active_items = [it for it in all_items if not it.get("superseded_by")]
+                    items = list(reversed(active_items))[:limit]
+                else:
+                    code, payload = mc.http(creds.base_url, "GET", f"/api/latest?n={limit}", token=creds.token)
+                    if code != 200:
+                        mc.fail(code, payload)
+                    items = [_decrypt_memory_item(creds.key_bytes, item) for item in (payload.get("items") or [])]
+                    sync_meta = None
                 if compact:
                     items = [mc.compact_item(it) for it in items]
                 data = {
@@ -549,6 +726,8 @@ def execute_rpc(action: str, params: Dict[str, Any]) -> Tuple[int, Dict[str, Any
                     "count": len(items),
                     "items": items,
                 }
+                if sync_meta is not None:
+                    data["sync"] = sync_meta
             elif action == "search":
                 query = str(params.get("query") or "").strip()
                 if not query:
@@ -563,17 +742,17 @@ def execute_rpc(action: str, params: Dict[str, Any]) -> Tuple[int, Dict[str, Any
                 if history:
                     detail += ", 含历史版本"
                 detail += "）"
-                creds, _, _, _ = _acquire_credentials(
+                creds, is_cached, _, _ = _acquire_credentials(
                     client_name=client_name,
                     action="search",
-                    action_label="检索家庭记忆库",
+                    action_label="检索 AI 记忆库",
                     detail=detail,
                     is_write=False,
                     base_url_hint=base_hint,
                     username_hint=user_hint,
                 )
-                raw_items = mc.fetch_entries(creds.token, creds.base_url, history=history)
-                items = [_decrypt_memory_item(creds.key_bytes, item) for item in raw_items]
+                all_items, sync_meta = _sync_entries(creds, persist_cache=is_cached)
+                items = all_items if history else [it for it in all_items if not it.get("superseded_by")]
                 if project:
                     wanted = mc.normalized(project)
                     items = [
@@ -597,6 +776,7 @@ def execute_rpc(action: str, params: Dict[str, Any]) -> Tuple[int, Dict[str, Any
                     "query": query,
                     "totalScanned": len(items),
                     "count": len(result),
+                    "sync": sync_meta,
                     "items": result,
                 }
             elif action == "remember":
@@ -605,6 +785,7 @@ def execute_rpc(action: str, params: Dict[str, Any]) -> Tuple[int, Dict[str, Any
                 body_text = str(params.get("body") or "").strip()
                 kind = str(params.get("kind") or "").strip()
                 supersedes = str(params.get("supersedes") or "").strip() or None
+                force = bool(params.get("force", False))
                 facts = params.get("facts")
                 rules = _str_list(params.get("rules"))
                 entities = _str_list(params.get("entities"))
@@ -635,15 +816,33 @@ def execute_rpc(action: str, params: Dict[str, Any]) -> Tuple[int, Dict[str, Any
                 )
                 preview = preview_src if len(preview_src) <= 90 else preview_src[:87] + "..."
 
-                creds, _, _, _ = _acquire_credentials(
+                creds, is_cached, _, _ = _acquire_credentials(
                     client_name=client_name,
                     action="remember",
-                    action_label="向家庭记忆库追加新记忆",
+                    action_label="向 AI 记忆库追加新记忆",
                     detail=f"类型：{kind}｜主题：{topic}\n摘要：{preview}",
                     is_write=True,
                     base_url_hint=base_hint,
                     username_hint=user_hint,
                 )
+
+                if not supersedes and not force:
+                    all_items, _sync_meta = _sync_entries(creds, persist_cache=is_cached)
+                    active_items = [it for it in all_items if not it.get("superseded_by")]
+                    dups = mc.find_similar_entries(content, active_items)
+                    if dups:
+                        data = {
+                            "ok": False,
+                            "written": False,
+                            "duplicateDetected": True,
+                            "vaultItem": creds.item_name,
+                            "message": f"检测到 {len(dups)} 条高度相似的已有记忆，已暂停重复写入。",
+                            "candidates": dups,
+                            "hint": "若要更新旧记忆，请传 supersedes='<candidate.id>' 重新调用；若确需保留两条独立记忆，请传 force=true。",
+                        }
+                        cleaned_json = _scrub_secrets(json.dumps(data, ensure_ascii=False), creds)
+                        return 200, json.loads(cleaned_json)
+
                 entry_id = str(uuid.uuid4())
                 req_body: Dict[str, Any] = {
                     "id": entry_id,
@@ -654,11 +853,18 @@ def execute_rpc(action: str, params: Dict[str, Any]) -> Tuple[int, Dict[str, Any
                 code, payload = mc.http(creds.base_url, "POST", "/api/remember", req_body, token=creds.token)
                 if code != 200:
                     mc.fail(code, payload)
+                if is_cached:
+                    try:
+                        _sync_entries(creds, persist_cache=True)
+                    except Exception:
+                        pass
                 data = {
                     "ok": True,
+                    "written": True,
                     "schema": content.get("schema", 1),
                     "vaultItem": creds.item_name,
                     "id": payload.get("id") or entry_id,
+                    "seq": payload.get("seq"),
                     "hash": payload.get("hash"),
                 }
                 if payload.get("warning"):
@@ -686,20 +892,26 @@ def execute_rpc(action: str, params: Dict[str, Any]) -> Tuple[int, Dict[str, Any
 class BrokerServer(ThreadingHTTPServer):
     daemon_threads = True
     allow_reuse_address = True
+    auth_token: str = ""
 
 
 class BrokerHandler(BaseHTTPRequestHandler):
     server_version = "ai-vault-broker/" + BROKER_VERSION
 
-    def _valid_local_request(self, require_client_header: bool) -> bool:
+    def _valid_local_request(self, require_auth: bool) -> bool:
         if self.headers.get("Origin") or self.headers.get("Referer"):
             return False
         port = self.server.server_port
         host = (self.headers.get("Host") or "").strip().lower()
         if host not in (f"127.0.0.1:{port}", f"localhost:{port}"):
             return False
-        if require_client_header and self.headers.get(CLIENT_HEADER) != CLIENT_HEADER_VALUE:
-            return False
+        if require_auth:
+            if self.headers.get(CLIENT_HEADER) != CLIENT_HEADER_VALUE:
+                return False
+            expected = getattr(self.server, "auth_token", "") or ""
+            got = (self.headers.get(TOKEN_HEADER) or "").strip()
+            if not expected or not got or not hmac.compare_digest(got, expected):
+                return False
         return True
 
     def _send_json(self, status: int, payload: Dict[str, Any]) -> None:
@@ -712,16 +924,25 @@ class BrokerHandler(BaseHTTPRequestHandler):
         self.wfile.write(raw)
 
     def do_GET(self) -> None:
-        if not self._valid_local_request(require_client_header=False):
+        if not self._valid_local_request(require_auth=False):
             return self._send_json(403, {"error": "forbidden"})
         if self.path == "/health":
-            info = _cache_health()
-            info.update({"ok": True, "service": "ai-vault-broker", "version": BROKER_VERSION})
+            ch = _cache_health()
+            authed = self._valid_local_request(require_auth=True)
+            info: Dict[str, Any] = {
+                "ok": True,
+                "service": "ai-vault-broker",
+                "version": BROKER_VERSION,
+                "authRequired": True,
+                "unlocked": bool(ch.get("unlocked")),
+            }
+            if authed:
+                info.update(ch)
             return self._send_json(200, info)
         self._send_json(404, {"error": "not found"})
 
     def do_POST(self) -> None:
-        if not self._valid_local_request(require_client_header=True):
+        if not self._valid_local_request(require_auth=True):
             return self._send_json(403, {"error": "forbidden"})
         if not self.path.startswith("/rpc/"):
             return self._send_json(404, {"error": "not found"})
@@ -777,10 +998,8 @@ def main(argv: Optional[List[str]] = None) -> int:
 
     if cmd in ("status", "lock"):
         url = f"http://{DEFAULT_HOST}:{port}" + ("/health" if cmd == "status" else "/rpc/lock")
-        headers = {"Accept": "application/json", CLIENT_HEADER: CLIENT_HEADER_VALUE}
         data = b"{}" if cmd == "lock" else None
-        if data is not None:
-            headers["Content-Type"] = "application/json"
+        headers = build_broker_headers(port, include_json=(data is not None))
         req = urlreq.Request(url, data=data, headers=headers, method="POST" if cmd == "lock" else "GET")
         try:
             with urlreq.urlopen(req, timeout=5) as resp:
@@ -796,11 +1015,16 @@ def main(argv: Optional[List[str]] = None) -> int:
         # Another broker instance is already listening on this port
         print(f"Broker already running on {DEFAULT_HOST}:{port}: {exc}", file=sys.stderr)
         return 0
+    auth_token = secrets.token_hex(32)
+    srv.auth_token = auth_token
+    write_broker_token(srv.server_port, auth_token)
     try:
         srv.serve_forever()
     except KeyboardInterrupt:
         pass
     finally:
+        clear_session_cache()
+        remove_broker_token(srv.server_port, auth_token)
         srv.server_close()
     return 0
 

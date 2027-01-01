@@ -389,7 +389,7 @@
           <span class="lp-step-n">03</span>
           <div>
             <h3 class="lp-col-title">弹窗授权即可跨会话读写</h3>
-            <p class="lp-col-body">直接对 AI 说「查一下家庭记忆库」，桌面会弹出授权窗并展示请求摘要，输入一遍密码选定核心凭据即可放行。</p>
+            <p class="lp-col-body">直接对 AI 说「查一下AI 记忆库」，桌面会弹出授权窗并展示请求摘要，输入一遍密码选定核心凭据即可放行。</p>
           </div>
         </li>
       </ol>
@@ -692,7 +692,7 @@ cd .\ai-memory\ai-memory
               <label for="vf-type">条目类型</label>
               <select id="vf-type">
                 <option value="password">账号密码</option>
-                <option value="ai-memory">家庭记忆库</option>
+                <option value="ai-memory">AI 记忆库</option>
                 <option value="secret">密钥 / 令牌 / 笔记</option>
               </select>
             </div>
@@ -1920,7 +1920,7 @@ cd .\ai-memory\ai-memory
     var now = new Date().toISOString();
     return {
       id: newUuid(),
-      name: '家庭记忆库核心凭据 (' + location.host + ')',
+      name: 'AI 记忆库核心凭据 (' + location.host + ')',
       type: 'ai-memory',
       protected: true,
       base_url: baseUrl().replace(/\/$/, ''),
@@ -1953,7 +1953,7 @@ cd .\ai-memory\ai-memory
           setMsg(
             $('crypto-msg'),
             'ok',
-            '注册成功！已自动生成记忆库加密密钥与接入令牌，并加密写入云端「🔐 密码本」中的【家庭记忆库核心凭据】（受保护不可删除）。以后在新设备或本机 AI 弹窗中，只需输入这一遍账号密码即可自动解锁，切勿删除或清空该核心条目。'
+            '注册成功！已自动生成记忆库加密密钥与接入令牌，并加密写入云端「🔐 密码本」中的【AI 记忆库核心凭据】（受保护不可删除）。以后在新设备或本机 AI 弹窗中，只需输入这一遍账号密码即可自动解锁，切勿删除或清空该核心条目。'
           );
         });
       });
@@ -2324,12 +2324,12 @@ cd .\ai-memory\ai-memory
     if (!hasMemItem) {
       if (encKeyB64) {
         bannerHtml = '<div class="msg info" style="margin-top:0; margin-bottom:12px;">'
-          + '当前密码本里还没有【家庭记忆库核心凭据】。'
+          + '当前密码本里还没有【AI 记忆库核心凭据】。'
           + '<button type="button" class="small" data-vact="attach-core-mem" style="margin-left:8px;">一键写入当前记忆库密钥与令牌（不可删）</button>'
           + '</div>';
       } else {
         bannerHtml = '<div class="msg info" style="margin-top:0; margin-bottom:12px;">'
-          + '当前密码本里还没有【家庭记忆库核心凭据】。请先在上方「🔐 端到端加密」解锁你的记忆库（或用恢复码解锁），然后即可一键存入这里。'
+          + '当前密码本里还没有【AI 记忆库核心凭据】。请先在上方「🔐 端到端加密」解锁你的记忆库（或用恢复码解锁），然后即可一键存入这里。'
           + '</div>';
       }
     }
@@ -2392,7 +2392,7 @@ cd .\ai-memory\ai-memory
         vaultPayload.items.unshift(buildDefaultMemoryVaultItem(me ? me.username : '', tok, encKeyB64));
         return saveVaultToCloud();
       }).then(function () {
-        setMsg($('vault-msg'), 'ok', '已将当前记忆库密钥与新接入令牌加密写入【家庭记忆库核心凭据】（受保护不可删除）。');
+        setMsg($('vault-msg'), 'ok', '已将当前记忆库密钥与新接入令牌加密写入【AI 记忆库核心凭据】（受保护不可删除）。');
       }).catch(function (err) {
         setMsg($('vault-msg'), 'err', err.message);
       }).then(function () { btn.disabled = false; });

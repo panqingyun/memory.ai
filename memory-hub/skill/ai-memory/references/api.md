@@ -1,4 +1,4 @@
-# 家庭记忆库 HTTP API 参考（端到端加密）
+# AI 记忆库 HTTP API 参考（端到端加密）
 
 基地址：`https://memory.net.ai/memory`（备用：`http://your-server-ip/memory`，明文 HTTP，建议只用 https）
 请求/响应：UTF-8 JSON；除 `health`、`register`、`login` 外都需要
@@ -31,9 +31,10 @@ curl -s -X POST https://memory.net.ai/memory/api/login \
 | GET | `/api/me` | 是 | `{user, stats:{entries,sessionDays,allowRegister,hasRecovery,hasVault,vaultVersion,vaultUpdatedAt}}` |
 | GET | `/api/vault` | 是 | 拉取云端加密密码本 `{vault: null | ai-vault-v1, version, updatedAt}` |
 | PUT / POST | `/api/vault` | 是 | 上传云端加密密码本 `{envelope, expectedVersion?}` → `{ok, version, updatedAt}`（版本冲突返回 409） |
-| GET | `/api/latest?n=8` | 是 | 最近 n 条当前有效记录（1–50，默认 8）→ `{items}`（密文） |
-| GET | `/api/entries?limit=200&offset=0&history=0` | 是 | 分页拉取全部记录（limit 1–500）→ `{items,total,limit,offset}`（密文） |
-| POST | `/api/remember` | 是 | 追加一条密文 → `{id,hash,backup,warning}` |
+| GET | `/api/latest?n=8` | 是 | 最近 n 条当前有效记录（1–50，默认 8）→ `{items,latestSeq}`（密文） |
+| GET | `/api/entries?limit=200&offset=0&history=0` | 是 | 分页拉取全部记录（limit 1–500）→ `{items,total,latestSeq,limit,offset}`（密文） |
+| GET | `/api/entries?after_seq=0&limit=500&history=1` | 是 | 按 `seq` 增量拉取新增记录（v2.7+）→ `{items,afterSeq,nextSeq,latestSeq,hasMore,limit}`（密文） |
+| POST | `/api/remember` | 是 | 追加一条密文 → `{id,seq,hash,backup,warning}` |
 | POST | `/api/password` | 是 | `{currentPassword,newPassword}` → 新 `{token,expiresAt}`（旧会话全部失效） |
 | POST | `/api/tokens` | 是 | 生成接入令牌 `{label}` → `{id,token,label,expiresAt}`（只返回一次） |
 | GET | `/api/tokens` | 是 | 列出接入令牌（不含网页登录会话） |

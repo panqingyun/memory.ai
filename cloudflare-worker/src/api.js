@@ -1,5 +1,5 @@
 /**
- * memory-hub v2.6.0 API implementation for Cloudflare Workers + D1.
+ * memory-hub v2.7.0 API implementation for Cloudflare Workers + D1.
  * Full protocol parity with memory-hub/server.py + encstore.py.
  */
 
@@ -28,7 +28,7 @@ import {
   verifyTotpCode,
 } from "./totp.js";
 
-const VERSION = "2.6.0";
+const VERSION = "2.7.0";
 const SESSION_DAYS = 30;
 const API_TOKEN_DAYS = 180;
 const MAX_API_TOKENS = 20;
@@ -263,7 +263,9 @@ async function listEntries(db, userId, { history = false } = {}) {
     .bind(userId)
     .all();
   const successors = new Map();
+  let latestSeq = 0;
   for (const r of results) {
+    if (Number(r.seq) > latestSeq) latestSeq = Number(r.seq);
     if (r.supersedes) successors.set(r.supersedes, r.id);
   }
   const items = [];
@@ -271,7 +273,48 @@ async function listEntries(db, userId, { history = false } = {}) {
     if (!history && successors.has(r.id)) continue;
     items.push(rowToItem(r, successors));
   }
-  return items;
+  return { items, latestSeq };
+}
+
+async function listEntriesAfterSeq(db, userId, afterSeq, { limit = 500, history = true } = {}) {
+  const maxRow = await db
+    .prepare("SELECT COALESCE(MAX(seq), 0) AS max_seq FROM entries WHERE user_id = ?")
+    .bind(userId)
+    .first();
+  const latestSeq = Number(maxRow?.max_seq || 0);
+  if (afterSeq >= latestSeq) {
+    return { items: [], afterSeq, nextSeq: afterSeq, latestSeq, hasMore: false, limit };
+  }
+
+  const { results } = await db
+    .prepare(
+      "SELECT seq, id, payload, supersedes, hash FROM entries WHERE user_id = ? AND seq > ? ORDER BY seq ASC LIMIT ?"
+    )
+    .bind(userId, afterSeq, limit + 1)
+    .all();
+
+  const hasMore = results.length > limit;
+  const pageRows = hasMore ? results.slice(0, limit) : results;
+  const successors = new Map();
+  if (pageRows.length > 0) {
+    const placeholders = pageRows.map(() => "?").join(",");
+    const ids = pageRows.map((r) => r.id);
+    const succRes = await db
+      .prepare(`SELECT supersedes, id FROM entries WHERE user_id = ? AND supersedes IN (${placeholders})`)
+      .bind(userId, ...ids)
+      .all();
+    for (const s of succRes.results || []) {
+      if (s.supersedes) successors.set(s.supersedes, s.id);
+    }
+  }
+
+  const items = [];
+  for (const r of pageRows) {
+    if (!history && successors.has(r.id)) continue;
+    items.push(rowToItem(r, successors));
+  }
+  const nextSeq = pageRows.length > 0 ? Number(pageRows[pageRows.length - 1].seq) : afterSeq;
+  return { items, afterSeq, nextSeq, latestSeq, hasMore, limit };
 }
 
 // --------------------------------------------------------------------------- router
@@ -661,23 +704,39 @@ export async function handleApi(request, env, route) {
       const n = Number(rawN);
       if (!Number.isInteger(n)) throw new ApiError(400, "n 必须是整数");
       const clamped = Math.max(1, Math.min(n, 50));
-      const items = await listEntries(db, user.id, { history: false });
-      return jsonResponse(200, { items: items.reverse().slice(0, clamped) });
+      const { items, latestSeq } = await listEntries(db, user.id, { history: false });
+      return jsonResponse(200, { items: items.reverse().slice(0, clamped), latestSeq });
     }
 
     if (route === "entries") {
       if (method !== "GET") throw new ApiError(405, "method not allowed");
       const { user } = await requireUser(db, request);
       const limitRaw = Number(url.searchParams.get("limit") ?? "200");
-      const offsetRaw = Number(url.searchParams.get("offset") ?? "0");
-      if (!Number.isInteger(limitRaw) || !Number.isInteger(offsetRaw)) {
-        throw new ApiError(400, "limit/offset 必须是整数");
+      if (!Number.isInteger(limitRaw)) {
+        throw new ApiError(400, "limit 必须是整数");
       }
       const limit = Math.max(1, Math.min(limitRaw, 500));
+      const historyParam = url.searchParams.get("history");
+      const afterSeqParam = url.searchParams.get("after_seq");
+      if (afterSeqParam !== null && afterSeqParam !== "") {
+        const afterSeq = Number(afterSeqParam);
+        if (!Number.isInteger(afterSeq) || afterSeq < 0) {
+          throw new ApiError(400, "after_seq 必须是非负整数");
+        }
+        const history = historyParam === null
+          ? true
+          : ["1", "true", "yes"].includes(historyParam.toLowerCase());
+        const res = await listEntriesAfterSeq(db, user.id, afterSeq, { limit, history });
+        return jsonResponse(200, res);
+      }
+      const offsetRaw = Number(url.searchParams.get("offset") ?? "0");
+      if (!Number.isInteger(offsetRaw)) {
+        throw new ApiError(400, "limit/offset 必须是整数");
+      }
       const offset = Math.max(0, offsetRaw);
-      const history = ["1", "true", "yes"].includes((url.searchParams.get("history") || "0").toLowerCase());
-      const all = await listEntries(db, user.id, { history });
-      return jsonResponse(200, { items: all.slice(offset, offset + limit), total: all.length, limit, offset });
+      const history = ["1", "true", "yes"].includes((historyParam || "0").toLowerCase());
+      const { items: all, latestSeq } = await listEntries(db, user.id, { history });
+      return jsonResponse(200, { items: all.slice(offset, offset + limit), total: all.length, latestSeq, limit, offset });
     }
 
     if (route === "search") {
@@ -727,12 +786,18 @@ export async function handleApi(request, env, route) {
       const payload = { id: entryId, created_at: isoNow(), supersedes, enc };
       const sha = await chainDigest(prevHash, payload);
 
-      await db
+      const ins = await db
         .prepare("INSERT INTO entries(user_id, id, payload, supersedes, prev_hash, hash) VALUES(?,?,?,?,?,?)")
         .bind(user.id, entryId, canonicalJson(payload), supersedes, prevHash, sha)
         .run();
 
-      return jsonResponse(200, { id: entryId, hash: sha, backup: null, warning: null });
+      return jsonResponse(200, {
+        id: entryId,
+        seq: Number(ins.meta?.last_row_id || 0),
+        hash: sha,
+        backup: null,
+        warning: null,
+      });
     }
 
     if (route === "tokens") {

@@ -436,6 +436,118 @@ def relevance(query: str, item: dict) -> float:
     return round(score, 4)
 
 
+def _extract_ngrams(text: str) -> set:
+    norm = normalized(text)
+    tokens = set()
+    for word in re.findall(r"[a-z0-9_.-]{2,}", norm):
+        tokens.add(word)
+    for run in re.findall(r"[\u3400-\u9fff]+", norm):
+        if len(run) == 1:
+            tokens.add(run)
+        else:
+            for i in range(len(run) - 1):
+                tokens.add(run[i:i + 2])
+    return tokens
+
+
+def _dice_similarity(a: set, b: set) -> float:
+    if not a or not b:
+        return 0.0
+    return (2.0 * len(a & b)) / (len(a) + len(b))
+
+
+def _entry_body_blob(item: dict) -> str:
+    return " ".join(
+        [
+            str(item.get("summary") or ""),
+            _flatten_facts(item.get("facts")),
+            " ".join(str(r) for r in (item.get("rules") or [])),
+            str(item.get("body") or ""),
+        ]
+    ).strip()
+
+
+def entry_similarity(candidate: dict, existing: dict) -> float:
+    """Compute [0..1] similarity between a candidate entry and an existing active entry."""
+    cand_topic = normalized(candidate.get("topic") or "").strip()
+    ex_topic = normalized(existing.get("topic") or "").strip()
+    if not cand_topic or not ex_topic:
+        return 0.0
+
+    cand_projs = {normalized(p) for p in (candidate.get("projects") or []) if str(p).strip()}
+    ex_projs = {normalized(p) for p in (existing.get("projects") or []) if str(p).strip()}
+    projects_disjoint = bool(cand_projs and ex_projs and not (cand_projs & ex_projs))
+    projects_overlap = bool(cand_projs and ex_projs and (cand_projs & ex_projs))
+
+    if cand_topic == ex_topic:
+        return 0.62 if projects_disjoint else 0.98
+
+    cand_topic_ng = _extract_ngrams(cand_topic)
+    ex_topic_ng = _extract_ngrams(ex_topic)
+    topic_sim = max(
+        _dice_similarity(cand_topic_ng, ex_topic_ng),
+        difflib.SequenceMatcher(None, cand_topic, ex_topic).ratio(),
+    )
+
+    cand_body = _entry_body_blob(candidate)
+    ex_body = _entry_body_blob(existing)
+    body_sim = _dice_similarity(_extract_ngrams(cand_body), _extract_ngrams(ex_body)) if (cand_body and ex_body) else 0.0
+
+    cand_ents = {normalized(e) for e in (candidate.get("entities") or []) if str(e).strip()}
+    ex_ents = {normalized(e) for e in (existing.get("entities") or []) if str(e).strip()}
+    ent_sim = _dice_similarity(cand_ents, ex_ents) if (cand_ents and ex_ents) else 0.0
+
+    if cand_ents and ex_ents:
+        score = 0.50 * topic_sim + 0.30 * body_sim + 0.20 * ent_sim
+    elif cand_body and ex_body:
+        score = 0.62 * topic_sim + 0.38 * body_sim
+    else:
+        score = topic_sim
+
+    if projects_overlap:
+        score += 0.06
+    elif projects_disjoint:
+        score -= 0.12
+
+    return round(max(0.0, min(1.0, score)), 4)
+
+
+def find_similar_entries(
+    candidate: dict,
+    existing_items: list,
+    *,
+    threshold: float = 0.72,
+    limit: int = 3,
+) -> list:
+    """Return top similar active entries that may duplicate or be updated by candidate."""
+    matches = []
+    for item in existing_items:
+        if item.get("superseded_by"):
+            continue
+        sim = entry_similarity(candidate, item)
+        if sim >= threshold:
+            entry = {
+                "id": item.get("id"),
+                "kind": item.get("kind"),
+                "topic": item.get("topic"),
+                "similarity": sim,
+            }
+            if item.get("summary"):
+                entry["summary"] = item["summary"]
+            elif item.get("body"):
+                b = str(item["body"]).strip()
+                entry["summary"] = b if len(b) <= 140 else b[:137] + "..."
+            if item.get("projects"):
+                entry["projects"] = item["projects"]
+            if item.get("tags"):
+                entry["tags"] = item["tags"]
+            if item.get("created_at"):
+                entry["created_at"] = item["created_at"]
+            matches.append(entry)
+    matches.sort(key=lambda it: (it["similarity"], str(it.get("created_at") or "")), reverse=True)
+    return matches[:max(1, limit)]
+
+
 def fetch_entries(token: str, base: str, history: bool):
     items = []
     offset = 0
@@ -455,6 +567,36 @@ def fetch_entries(token: str, base: str, history: bool):
         if not batch or offset >= total:
             break
     return items
+
+
+def fetch_entries_incremental(token: str, base: str, after_seq: int = 0, history: bool = True) -> dict:
+    """Incrementally fetch entries with seq > after_seq; falls back cleanly on older servers."""
+    cursor = max(0, int(after_seq))
+    collected = []
+    latest_seq = cursor
+    while True:
+        code, payload = http(
+            base,
+            "GET",
+            "/api/entries?after_seq=%d&limit=500&history=%d" % (cursor, 1 if history else 0),
+            token=token,
+        )
+        if code != 200:
+            fail(code, payload)
+        if "afterSeq" not in payload:
+            # Older server (<= v2.6.0) ignored after_seq: fall back to full fetch
+            full = fetch_entries(token, base, history=history)
+            max_s = max((int(it.get("seq") or 0) for it in full), default=0)
+            return {"items": full, "latestSeq": max_s, "incremental": False}
+        batch = payload.get("items") or []
+        collected.extend(batch)
+        latest_seq = max(latest_seq, int(payload.get("latestSeq") or 0))
+        next_seq = int(payload.get("nextSeq") or cursor)
+        has_more = bool(payload.get("hasMore"))
+        if not batch or next_seq <= cursor or not has_more:
+            break
+        cursor = next_seq
+    return {"items": collected, "latestSeq": latest_seq, "incremental": True}
 
 
 def print_items(items) -> None:
@@ -763,6 +905,30 @@ def cmd_remember(args) -> int:
     except ValueError as exc:
         print("错误：%s" % exc, file=sys.stderr)
         return 2
+    if not args.supersedes and not getattr(args, "force", False):
+        raw_items = fetch_entries(token, base, history=False)
+        try:
+            active_items = [decrypt_item(key, item) for item in raw_items]
+        except DecryptError:
+            active_items = []
+        dups = find_similar_entries(content, active_items)
+        if dups:
+            res = {
+                "ok": False,
+                "written": False,
+                "duplicateDetected": True,
+                "message": "检测到 %d 条高度相似的已有记忆，已暂停重复写入。" % len(dups),
+                "candidates": dups,
+                "hint": "若要更新旧记忆，请传 --supersedes <id>；若确需保留两条独立记忆，请传 --force。",
+            }
+            if args.as_json:
+                emit_json(res)
+            else:
+                print(res["message"], file=sys.stderr)
+                for c in dups:
+                    print("  - [%s] %s (id=%s, 相似度=%.2f)" % (c.get("kind"), c.get("topic"), c.get("id"), c.get("similarity", 0)), file=sys.stderr)
+                print(res["hint"], file=sys.stderr)
+            return 3
     entry_id = str(uuid.uuid4())
     body = {"id": entry_id, "enc": encrypt_content(key, entry_id, content)}
     if args.supersedes:
@@ -842,6 +1008,7 @@ def build_parser():
     remember.add_argument("--sources", help="逗号分隔")
     remember.add_argument("--source", action="append", help="可重复，追加来源")
     remember.add_argument("--supersedes", help="被纠正/迭代记录的 id（correction 必填，snapshot 更新推荐填写）")
+    remember.add_argument("--force", action="store_true", help="跳过重复相似度检查并强制写入")
     remember.set_defaults(func=cmd_remember)
 
     return parser

@@ -102,24 +102,76 @@ def _all_items(root, history=False):
             "SELECT seq,id,payload,supersedes,hash FROM entries ORDER BY seq ASC"
         ).fetchall()
         successors = {r["supersedes"]: r["id"] for r in rows if r["supersedes"]}
+        latest_seq = max((int(r["seq"]) for r in rows), default=0)
     items = []
     for row in rows:
         if not history and row["id"] in successors:
             continue
         items.append(_row_item(row, successors))
-    return items
+    return items, latest_seq
 
 
-def entries(root, limit=200, offset=0, history=False):
+def entries(root, limit=200, offset=0, history=False, after_seq=None):
     limit = max(1, min(int(limit), 500))
+    if after_seq is not None:
+        after_seq = int(after_seq)
+        if after_seq < 0:
+            raise ValueError("after_seq 必须是非负整数")
+        with memory.connect(root) as con:
+            max_row = con.execute("SELECT COALESCE(MAX(seq), 0) AS max_seq FROM entries").fetchone()
+            latest_seq = int(max_row["max_seq"] if max_row else 0)
+            if after_seq >= latest_seq:
+                return {
+                    "items": [],
+                    "afterSeq": after_seq,
+                    "nextSeq": after_seq,
+                    "latestSeq": latest_seq,
+                    "hasMore": False,
+                    "limit": limit,
+                }
+            rows = con.execute(
+                "SELECT seq,id,payload,supersedes,hash FROM entries WHERE seq > ? ORDER BY seq ASC LIMIT ?",
+                (after_seq, limit + 1),
+            ).fetchall()
+            has_more = len(rows) > limit
+            page_rows = rows[:limit]
+            successors = {}
+            if page_rows:
+                placeholders = ",".join("?" for _ in page_rows)
+                ids = [r["id"] for r in page_rows]
+                succ_rows = con.execute(
+                    f"SELECT supersedes, id FROM entries WHERE supersedes IN ({placeholders})",
+                    ids,
+                ).fetchall()
+                successors = {r["supersedes"]: r["id"] for r in succ_rows if r["supersedes"]}
+        items = []
+        for row in page_rows:
+            if not history and row["id"] in successors:
+                continue
+            items.append(_row_item(row, successors))
+        next_seq = int(page_rows[-1]["seq"]) if page_rows else after_seq
+        return {
+            "items": items,
+            "afterSeq": after_seq,
+            "nextSeq": next_seq,
+            "latestSeq": latest_seq,
+            "hasMore": has_more,
+            "limit": limit,
+        }
     offset = max(0, int(offset))
-    all_items = _all_items(root, history=history)
-    return {"items": all_items[offset:offset + limit], "total": len(all_items), "limit": limit, "offset": offset}
+    all_items, latest_seq = _all_items(root, history=history)
+    return {
+        "items": all_items[offset:offset + limit],
+        "total": len(all_items),
+        "latestSeq": latest_seq,
+        "limit": limit,
+        "offset": offset,
+    }
 
 
 def latest(root, n=8, history=False):
     n = max(1, min(int(n), 50))
-    items = _all_items(root, history=history)
+    items, _latest_seq = _all_items(root, history=history)
     return list(reversed(items))[:n]
 
 
@@ -196,10 +248,11 @@ def append_envelope(root, entry_id, envelope, supersedes=None, created_at=None, 
             last = con.execute("SELECT hash FROM entries ORDER BY seq DESC LIMIT 1").fetchone()
             prev = last["hash"] if last else "0" * 64
             sha = memory.digest({"prev_hash": prev, "payload": payload})
-            con.execute(
+            cur = con.execute(
                 "INSERT INTO entries(id,payload,supersedes,prev_hash,hash) VALUES(?,?,?,?,?)",
                 (entry_id, memory.canonical(payload), supersedes, prev, sha),
             )
+            seq = int(cur.lastrowid or 0)
             con.commit()
         finally:
             con.close()
@@ -209,7 +262,7 @@ def append_envelope(root, entry_id, envelope, supersedes=None, created_at=None, 
                 prune_snapshots(root)
             except (OSError, ValueError, Exception) as exc:  # noqa: BLE001 - report via warning
                 warning = "记录已提交，但备份失败：" + str(exc)
-    return {"id": entry_id, "hash": sha, "backup": backup, "warning": warning}
+    return {"id": entry_id, "seq": seq, "hash": sha, "backup": backup, "warning": warning}
 
 
 def verify(root):

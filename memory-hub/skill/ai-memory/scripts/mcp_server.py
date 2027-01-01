@@ -29,7 +29,7 @@ import memory_cli as mc  # noqa: E402
 import vault_broker as vb  # noqa: E402
 
 SERVER_NAME = "ai-memory"
-SERVER_VERSION = "2.6.0"
+SERVER_VERSION = "2.7.0"
 DEFAULT_PROTOCOL_VERSION = "2025-03-26"
 BROKER_HOST = "127.0.0.1"
 BROKER_PORT = int(os.environ.get("AI_VAULT_BROKER_PORT", str(vb.DEFAULT_PORT)))
@@ -117,7 +117,9 @@ TOOLS: List[Dict[str, Any]] = [
             "to memory.net.ai/memory via the shared Vault Broker. Authoring rules: "
             "(1) Atomic: one topic/decision/rule per entry; "
             "(2) Telegraphic: prefer concise summary + key-value facts + hard rules + entities over prose Markdown; "
-            "(3) Snapshots: for evolving projects, tag current-state cards with 'snapshot' and update via supersedes. "
+            "(3) Snapshots: for evolving projects, tag current-state cards with 'snapshot' and update via supersedes; "
+            "(4) Deduplication: when supersedes and force are omitted, the Broker checks active memories for high similarity "
+            "and returns duplicateDetected=true with candidates instead of writing a duplicate. "
             "ONLY call when the user explicitly authorizes writing to ai-memory; never auto-sync or write secrets."
         ),
         "inputSchema": {
@@ -163,6 +165,11 @@ TOOLS: List[Dict[str, Any]] = [
                     "type": "string",
                     "description": "ID of an earlier entry being corrected or replaced (required when kind='correction'; recommended when refreshing a 'snapshot').",
                 },
+                "force": {
+                    "type": "boolean",
+                    "description": "Skip write-time similarity duplicate detection and force append (default false).",
+                    "default": False,
+                },
             },
             "required": ["topic", "kind"],
             "additionalProperties": False,
@@ -187,20 +194,31 @@ TOOL_TO_ACTION = {
 }
 
 
-def _broker_health(port: int) -> bool:
+def _broker_health(port: int) -> Optional[Dict[str, Any]]:
     req = urlrequest.Request(f"http://{BROKER_HOST}:{port}/health", method="GET")
     try:
         with urlrequest.urlopen(req, timeout=0.8) as resp:
             if resp.status != 200:
-                return False
+                return None
             data = json.loads(resp.read().decode("utf-8"))
-            return bool(data.get("ok")) and data.get("service") == "ai-vault-broker"
+            if bool(data.get("ok")) and data.get("service") == "ai-vault-broker":
+                return data
+            return None
     except Exception:
+        return None
+
+
+def _broker_ready(port: int) -> bool:
+    info = _broker_health(port)
+    if not info:
         return False
+    if info.get("authRequired") and not vb.read_broker_token(port):
+        return False
+    return True
 
 
 def _ensure_broker(port: int) -> None:
-    if _broker_health(port):
+    if _broker_ready(port):
         return
     broker_script = SCRIPT_DIR / "vault_broker.py"
     if not broker_script.is_file():
@@ -232,7 +250,7 @@ def _ensure_broker(port: int) -> None:
 
     deadline = time.monotonic() + 6.0
     while time.monotonic() < deadline:
-        if _broker_health(port):
+        if _broker_ready(port):
             return
         time.sleep(0.1)
     raise RuntimeError(f"无法启动本机共享 Vault Broker（127.0.0.1:{port}）")
@@ -248,27 +266,28 @@ def _call_broker(action: str, arguments: Dict[str, Any], port: int) -> Tuple[int
         body.setdefault("username", os.environ["AI_VAULT_USERNAME"])
 
     raw = json.dumps(body, ensure_ascii=False).encode("utf-8")
-    req = urlrequest.Request(
-        f"http://{BROKER_HOST}:{port}/rpc/{action}",
-        data=raw,
-        headers={
-            "Content-Type": "application/json",
-            "Accept": "application/json",
-            vb.CLIENT_HEADER: vb.CLIENT_HEADER_VALUE,
-        },
-        method="POST",
-    )
-    try:
-        with urlrequest.urlopen(req, timeout=vb.UI_TIMEOUT_SECONDS + 30) as resp:
-            return resp.status, json.loads(resp.read().decode("utf-8"))
-    except urlerror.HTTPError as exc:
-        text = exc.read().decode("utf-8", "replace")
+    for attempt in range(2):
+        req = urlrequest.Request(
+            f"http://{BROKER_HOST}:{port}/rpc/{action}",
+            data=raw,
+            headers=vb.build_broker_headers(port, include_json=True),
+            method="POST",
+        )
         try:
-            return exc.code, json.loads(text)
-        except ValueError:
-            return exc.code, {"error": text[:300] or f"HTTP {exc.code}"}
-    except Exception as exc:
-        return 502, {"error": f"连接本机共享 Broker 失败：{exc}"}
+            with urlrequest.urlopen(req, timeout=vb.UI_TIMEOUT_SECONDS + 30) as resp:
+                return resp.status, json.loads(resp.read().decode("utf-8"))
+        except urlerror.HTTPError as exc:
+            text = exc.read().decode("utf-8", "replace")
+            if exc.code == 403 and attempt == 0:
+                time.sleep(0.05)
+                continue
+            try:
+                return exc.code, json.loads(text)
+            except ValueError:
+                return exc.code, {"error": text[:300] or f"HTTP {exc.code}"}
+        except Exception as exc:
+            return 502, {"error": f"连接本机共享 Broker 失败：{exc}"}
+    return 403, {"error": "Broker 本地鉴权失败"}
 
 
 def _call_tool(name: str, arguments: Dict[str, Any]) -> Dict[str, Any]:

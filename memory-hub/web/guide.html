@@ -96,13 +96,13 @@
     <h2>🌟 首选方式：云端密码本 + 本机弹窗 MCP 代理（零本地文件 · 单密码） <span class="tag">最新推荐</span></h2>
     <p class="muted" style="margin:0;"><b>本机硬盘不保存任何 <code>vault.json</code>、<code>key.txt</code> 或 <code>session.json</code></b>，换电脑也不用拷贝任何文件；且 <code>token</code> 与加密密钥只在你电脑的本地 MCP 代理内存中使用，<b>绝不会进入 AI 大模型上下文</b>。</p>
     <ol class="steps">
-      <li><strong>网页注册账号（一套密码自动开通密码本）</strong>：打开 <a href="./">登录 / 注册页</a> 切到「注册」，输入用户名与密码（含确认密码），系统会自动生成 32 字节记忆库加密密钥与接入令牌，并用同一密码在浏览器本地加密写入云端 <b>「🔐 密码本」→【家庭记忆库核心凭据】</b>（受保护<b>不可删除</b>，请勿删改密钥）。之后登录和弹窗只需输一遍密码。</li>
+      <li><strong>网页注册账号（一套密码自动开通密码本）</strong>：打开 <a href="./">登录 / 注册页</a> 切到「注册」，输入用户名与密码（含确认密码），系统会自动生成 32 字节记忆库加密密钥与接入令牌，并用同一密码在浏览器本地加密写入云端 <b>「🔐 密码本」→【AI 记忆库核心凭据】</b>（受保护<b>不可删除</b>，请勿删改密钥）。之后登录和弹窗只需输一遍密码。</li>
       <li><strong>下载工具包并一键安装（Windows）</strong>：下载上方 <code>ai-memory-skill.zip</code> 并解压，在 PowerShell 中运行：
         <pre><button type="button" class="copy" data-copy="code-install-agy">复制</button><code id="code-install-agy">.\install-antigravity.ps1
 # 可选预填非敏感的用户名，以后弹窗不用重打用户名：
 .\install-antigravity.ps1 -Username 你的用户名</code></pre>
         脚本会自动检测本机 Python（3.8+），将插件与零落盘 MCP 服务安装到 <code>%USERPROFILE%\.gemini\config\plugins\ai-memory\</code>（不写任何密码/密钥），同时打印可供 Cursor / Claude Desktop / Codex 复用的 <code>mcpServers</code> JSON 配置。</li>
-      <li><strong>弹窗授权使用</strong>：直接让 AI 查/写家庭记忆库时，桌面会自动弹出 <b>AI Vault</b> 窗口并显示 AI 请求摘要（写操作标红提醒）。输入一遍密码即可在内存中拉取并解密云端密码本，勾选【家庭记忆库核心凭据】并选择「仅本次调用（用完即清零）」或「15 分钟内存缓存（只读/读写）」。随时可调用 <code>ai_memory_lock</code> 立即锁定清空内存。</li>
+      <li><strong>弹窗授权使用</strong>：直接让 AI 查/写AI 记忆库时，桌面会自动弹出 <b>AI Vault</b> 窗口并显示 AI 请求摘要（写操作标红提醒）。输入一遍密码即可在内存中拉取并解密云端密码本，勾选【AI 记忆库核心凭据】并选择「仅本次调用（用完即清零）」或「15 分钟内存缓存（只读/读写）」。随时可调用 <code>ai_memory_lock</code> 立即锁定清空内存。</li>
       <li><strong>换新电脑</strong>：直接下载解压本包运行 <code>.\install-antigravity.ps1</code>，弹窗输一遍账号密码即可恢复使用，无需拷贝任何本地文件。独立打开云端密码本管理界面：<code>python "%USERPROFILE%\.gemini\config\plugins\ai-memory\scripts\vault_ui.py" manage</code>。</li>
     </ol>
   </section>
